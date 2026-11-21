@@ -121,6 +121,7 @@ export interface Snapshot {
   images: Image[]
   workspaces: Workspace[]
   dataDir: string
+  dataDirOverride: string | null
   firstRun: boolean
 }
 

@@ -175,6 +175,7 @@ pub struct Snapshot {
     pub images: Vec<Image>,
     pub workspaces: Vec<Workspace>,
     pub data_dir: String,
+    pub data_dir_override: Option<String>,
     pub first_run: bool,
 }
 

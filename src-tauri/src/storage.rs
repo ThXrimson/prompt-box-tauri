@@ -41,7 +41,7 @@ impl Data {
         self.data_dir.join("images")
     }
 
-    pub fn snapshot(&self) -> Snapshot {
+    pub fn snapshot(&self, data_dir_override: Option<&Path>) -> Snapshot {
         Snapshot {
             prompts: self.prompts.clone(),
             tags: self.tags.clone(),
@@ -49,6 +49,7 @@ impl Data {
             images: self.images.clone(),
             workspaces: self.workspaces.clone(),
             data_dir: display_path(&self.data_dir),
+            data_dir_override: data_dir_override.map(display_path),
             first_run: self.first_run,
         }
     }
@@ -58,6 +59,8 @@ pub struct AppState {
     pub data: Mutex<Data>,
     pub config_path: PathBuf,
     pub default_data_dir: PathBuf,
+    /// `PROMPT_BOX_DATA_DIR`, when set, wins over the目录 chosen in the UI.
+    pub override_dir: Option<PathBuf>,
 }
 
 impl AppState {
@@ -73,7 +76,8 @@ impl AppState {
             .filter(|value| !value.is_empty());
         let first_run = !config_path.exists() && env_dir.is_none();
 
-        let configured = env_dir.map(PathBuf::from).or(read_config_dir(&config_path));
+        let override_dir = env_dir.map(PathBuf::from);
+        let configured = override_dir.clone().or(read_config_dir(&config_path));
         let data_dir = match configured {
             Some(candidate) if candidate.is_dir() => candidate,
             Some(candidate) => {
@@ -107,10 +111,15 @@ impl AppState {
             }
         }
 
+        if let Some(dir) = &override_dir {
+            log::info!("data dir override from {DATA_DIR_ENV}: {}", display_path(dir));
+        }
+
         Ok(Self {
             data: Mutex::new(data),
             config_path,
             default_data_dir,
+            override_dir,
         })
     }
 
@@ -287,7 +296,16 @@ pub fn set_data_dir(state: &AppState, path: &str) -> ApiResult<Snapshot> {
     }
     write_config(&state.config_path, &dir)?;
     data.first_run = false;
-    let snapshot = data.snapshot();
+    log::info!(
+        "switched data dir to {} (prompts={}, tags={}, examples={}, images={}, workspaces={})",
+        display_path(&data.data_dir),
+        data.prompts.len(),
+        data.tags.len(),
+        data.examples.len(),
+        data.images.len(),
+        data.workspaces.len()
+    );
+    let snapshot = data.snapshot(state.override_dir.as_deref());
     *state.lock() = data;
     Ok(snapshot)
 }
@@ -298,7 +316,12 @@ pub fn use_default_data_dir(state: &AppState) -> ApiResult<Snapshot> {
     write_config(&state.config_path, &state.default_data_dir)?;
     let mut data = load_data(&state.default_data_dir)?;
     data.first_run = false;
-    let snapshot = data.snapshot();
+    log::info!(
+        "reset data dir to {} (prompts={})",
+        display_path(&data.data_dir),
+        data.prompts.len()
+    );
+    let snapshot = data.snapshot(state.override_dir.as_deref());
     *state.lock() = data;
     Ok(snapshot)
 }

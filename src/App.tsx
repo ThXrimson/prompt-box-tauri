@@ -1,5 +1,5 @@
 import { Loader2, RotateCw, TriangleAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HashRouter, useLocation, useNavigate } from 'react-router-dom'
 
 import { AppShell } from '@/components/app-shell'
@@ -65,14 +65,30 @@ function AppRoot() {
   const loaded = useDataStore((state) => state.loaded)
   const error = useDataStore((state) => state.error)
   const initialize = useDataStore((state) => state.initialize)
+  const dataDir = useDataStore((state) => state.dataDir)
   const mode = useThemeStore((state) => state.mode)
   const [helpOpen, setHelpOpen] = useState(false)
+  const navigate = useNavigate()
+  const previousDir = useRef(dataDir)
 
   useGlobalShortcuts({ onToggleHelp: () => setHelpOpen((value) => !value) })
 
   useEffect(() => {
     void initialize()
   }, [initialize])
+
+  // A data-dir switch invalidates every page-level selection; go back to a page
+  // that is meaningful for any library.
+  useEffect(() => {
+    if (previousDir.current === dataDir) {
+      return
+    }
+    const wasLoaded = previousDir.current !== ''
+    previousDir.current = dataDir
+    if (wasLoaded) {
+      navigate('/prompt-collection', { replace: true })
+    }
+  }, [dataDir, navigate])
 
   if (error) {
     return (
@@ -99,7 +115,7 @@ function AppRoot() {
   return (
     <>
       <AppShell>
-        <Pages />
+        <Pages key={dataDir} />
       </AppShell>
       <DialogHost />
       <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />

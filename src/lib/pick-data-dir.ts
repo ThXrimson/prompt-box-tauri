@@ -11,7 +11,10 @@ export async function pickDataDir(): Promise<boolean> {
   }
   try {
     await useDataStore.getState().setDataDir(selected)
-    toast.success('已切换数据目录')
+    const { prompts, tags, workspaces } = useDataStore.getState()
+    toast.success(
+      `已切换数据目录（${prompts.length} 个提示词 / ${tags.length} 个标签 / ${workspaces.length} 个工作区）`,
+    )
     return true
   } catch {
     toast.error('该目录不包含有效的 prompt-box 数据')

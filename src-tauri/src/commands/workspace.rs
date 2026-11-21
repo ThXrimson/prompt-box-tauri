@@ -31,5 +31,5 @@ pub fn delete_workspaces(state: State<'_, AppState>, ids: Vec<String>) -> ApiRes
     let mut data = state.lock();
     service::delete_workspaces(&mut data, &ids);
     persist(&data, &["workspace"])?;
-    Ok(data.snapshot())
+    Ok(data.snapshot(state.override_dir.as_deref()))
 }

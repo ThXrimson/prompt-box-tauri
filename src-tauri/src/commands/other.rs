@@ -7,7 +7,7 @@ use crate::storage::{self, AppState};
 
 #[tauri::command]
 pub fn get_snapshot(state: State<'_, AppState>) -> ApiResult<Snapshot> {
-    Ok(state.lock().snapshot())
+    Ok(state.lock().snapshot(state.override_dir.as_deref()))
 }
 
 #[tauri::command]

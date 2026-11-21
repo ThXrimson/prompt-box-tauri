@@ -62,6 +62,7 @@ interface DataState extends Collections {
   error: string | null
   firstRun: boolean
   dataDir: string
+  dataDirOverride: string | null
   initialize: () => Promise<void>
   setDataDir: (path: string) => Promise<void>
   useDefaultDataDir: () => Promise<void>
@@ -109,6 +110,7 @@ export const useDataStore = create<DataState>((set) => ({
   error: null,
   firstRun: false,
   dataDir: '',
+  dataDirOverride: null,
   prompts: [],
   tags: [],
   examples: [],
@@ -122,6 +124,7 @@ export const useDataStore = create<DataState>((set) => ({
       set({
         ...collectionsOf(snapshot),
         dataDir: snapshot.dataDir,
+        dataDirOverride: snapshot.dataDirOverride,
         firstRun: snapshot.firstRun,
         loaded: true,
         loading: false,
@@ -136,6 +139,7 @@ export const useDataStore = create<DataState>((set) => ({
     set({
       ...collectionsOf(snapshot),
       dataDir: snapshot.dataDir,
+      dataDirOverride: snapshot.dataDirOverride,
       firstRun: snapshot.firstRun,
     })
   },
@@ -145,6 +149,7 @@ export const useDataStore = create<DataState>((set) => ({
     set({
       ...collectionsOf(snapshot),
       dataDir: snapshot.dataDir,
+      dataDirOverride: snapshot.dataDirOverride,
       firstRun: snapshot.firstRun,
     })
   },

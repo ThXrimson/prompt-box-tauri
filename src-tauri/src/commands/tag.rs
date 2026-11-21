@@ -25,5 +25,5 @@ pub fn delete_tags(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult<Sn
     let mut data = state.lock();
     service::delete_tags(&mut data, &ids);
     persist(&data, &["tag", "prompt", "workspace"])?;
-    Ok(data.snapshot())
+    Ok(data.snapshot(state.override_dir.as_deref()))
 }

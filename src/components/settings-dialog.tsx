@@ -1,4 +1,4 @@
-import { FolderOpen, RotateCcw } from 'lucide-react'
+import { FolderOpen, RotateCcw, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ export function SettingsDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const dataDir = useDataStore((state) => state.dataDir)
+  const dataDirOverride = useDataStore((state) => state.dataDirOverride)
   const resetDataDir = useDataStore((state) => state.useDefaultDataDir)
 
   return (
@@ -37,8 +38,26 @@ export function SettingsDialog({
           <div className="rounded-md border border-border bg-secondary px-2 py-1.5 font-mono text-[11px] break-all">
             {dataDir || '—'}
           </div>
+          {dataDirOverride ? (
+            <div className="flex items-start gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+              <span className="break-all">
+                环境变量 PROMPT_BOX_DATA_DIR 已生效，重启后仍会使用 {dataDirOverride}
+              </span>
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" variant="outline" onClick={() => void pickDataDir()}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void (async () => {
+                  if (await pickDataDir()) {
+                    onOpenChange(false)
+                  }
+                })()
+              }}
+            >
               <FolderOpen />
               选择目录
             </Button>
@@ -59,6 +78,7 @@ export function SettingsDialog({
                   try {
                     await resetDataDir()
                     toast.success('已恢复默认数据目录')
+                    onOpenChange(false)
                   } catch {
                     toast.error('恢复默认目录失败')
                   }

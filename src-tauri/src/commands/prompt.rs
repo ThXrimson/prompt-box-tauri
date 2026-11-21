@@ -31,5 +31,5 @@ pub fn delete_prompts(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult
     let mut data = state.lock();
     service::delete_prompts(&mut data, &ids);
     persist(&data, &["prompt"])?;
-    Ok(data.snapshot())
+    Ok(data.snapshot(state.override_dir.as_deref()))
 }

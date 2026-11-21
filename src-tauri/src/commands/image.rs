@@ -121,7 +121,7 @@ pub fn delete_images(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult<
     let mut data = state.lock();
     service::remove_images(&mut data, &ids);
     persist(&data, &["image", "example"])?;
-    Ok(data.snapshot())
+    Ok(data.snapshot(state.override_dir.as_deref()))
 }
 
 #[tauri::command]
