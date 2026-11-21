@@ -199,6 +199,7 @@ function SortableTag({
   searchText,
   collected,
   menuOpen,
+  menuEnabled,
   dragging,
   onMenuOpenChange,
   onClick,
@@ -211,6 +212,7 @@ function SortableTag({
   searchText: string
   collected: boolean
   menuOpen: boolean
+  menuEnabled: boolean
   dragging: boolean
   onMenuOpenChange: (open: boolean) => void
   onClick: () => void
@@ -254,58 +256,62 @@ function SortableTag({
     transition: sortable.transition,
   }
 
+  const tagButton = (
+    <button
+      type="button"
+      {...(draggable ? sortable.attributes : {})}
+      {...(draggable ? sortable.listeners : {})}
+      onClick={onClick}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onContextMenu()
+      }}
+      onMouseDown={(event) => {
+        if (event.button === 1) {
+          event.preventDefault()
+          event.stopPropagation()
+          onMiddleClick()
+        }
+      }}
+      className={cn(
+        'inline-flex max-w-full cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold transition-colors',
+        colorClass(item, collected),
+        draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
+      )}
+    >
+      <span className="truncate">
+        {item.kind === Kind.Default && !isEolPromptTag(item.promptTag)
+          ? highlight(tagText(item), searchText)
+          : tagText(item)}
+      </span>
+    </button>
+  )
+
   return (
     <div
       ref={sortable.setNodeRef}
       style={style}
       className={cn('my-[-0.5px]', sortable.isDragging && 'z-10 opacity-60')}
-      onMouseEnter={scheduleOpen}
-      onMouseLeave={cancelOpen}
+      onMouseEnter={menuEnabled ? scheduleOpen : undefined}
+      onMouseLeave={menuEnabled ? cancelOpen : undefined}
     >
-      <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              {...(draggable ? sortable.attributes : {})}
-              {...(draggable ? sortable.listeners : {})}
-              onClick={onClick}
-              onDoubleClick={onDoubleClick}
-              onContextMenu={(event) => {
-                event.preventDefault()
-                onContextMenu()
-              }}
-              onMouseDown={(event) => {
-                if (event.button === 1) {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  onMiddleClick()
-                }
-              }}
-              className={cn(
-                'inline-flex max-w-full cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold transition-colors',
-                colorClass(item, collected),
-                draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-              )}
-            >
-              <span className="truncate">
-                {item.kind === Kind.Default && !isEolPromptTag(item.promptTag)
-                  ? highlight(tagText(item), searchText)
-                  : tagText(item)}
-              </span>
-            </button>
-          }
-        />
-        <DropdownMenuContent
-          side="top"
-          align="start"
-          className="min-w-36"
-          onMouseEnter={() => onMenuOpenChange(true)}
-          onMouseLeave={() => onMenuOpenChange(false)}
-        >
-          {children}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {menuEnabled ? (
+        <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
+          <DropdownMenuTrigger render={tagButton} />
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            className="min-w-36"
+            onMouseEnter={() => onMenuOpenChange(true)}
+            onMouseLeave={() => onMenuOpenChange(false)}
+          >
+            {children}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        tagButton
+      )}
     </div>
   )
 }
@@ -669,6 +675,15 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
                 item.kind === Kind.Group ||
                 item.kind === Kind.BorderStart ||
                 item.kind === Kind.BorderEnd
+              const isEditable = !isEolPromptTag(tag) && !isSpecialPromptTag(tag)
+              const menuEnabled =
+                isEditable ||
+                isGroup ||
+                ((isMonoPromptTag(tag) || isLoraPromptTag(tag)) && !isBordered) ||
+                isBordered ||
+                collected ||
+                canWeight ||
+                isMonoPromptTag(tag)
               return (
                 <SortableTag
                   key={item.key}
@@ -676,6 +691,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
                   searchText={searchText}
                   collected={collected}
                   menuOpen={openKey === item.key}
+                  menuEnabled={menuEnabled}
                   dragging={dragging}
                   onMenuOpenChange={(open) => setOpenKey(open ? item.key : null)}
                   onClick={() => handleClick(tag)}
