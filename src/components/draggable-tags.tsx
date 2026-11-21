@@ -161,24 +161,21 @@ function highlight(text: string, query: string): ReactNode {
 function colorClass(item: Wrapper, collected: boolean): string {
   const tag = item.promptTag
   if (tag.disabled) {
-    return 'bg-tag-disabled text-background/70 line-through'
+    return 'bg-tag-disabled text-tag-disabled-foreground line-through'
   }
   if (item.kind === Kind.BorderStart || item.kind === Kind.Group) {
-    return 'bg-tag-group text-foreground'
+    return 'bg-tag-group text-tag-group-foreground'
   }
-  if (item.kind === Kind.BorderEnd) {
-    return 'bg-foreground/75 text-background'
-  }
-  if (isEolPromptTag(tag)) {
-    return 'bg-foreground/75 text-background'
+  if (item.kind === Kind.BorderEnd || isEolPromptTag(tag)) {
+    return 'bg-tag-eol text-tag-eol-foreground'
   }
   if (isSpecialPromptTag(tag)) {
-    return 'bg-tag-special text-white'
+    return 'bg-tag-special text-tag-special-foreground'
   }
   if (!collected) {
-    return 'bg-tag-new text-white'
+    return 'bg-tag-new text-tag-new-foreground'
   }
-  return 'bg-tag-unselected text-white'
+  return 'bg-tag-unselected text-tag-unselected-foreground'
 }
 
 function tagText(item: Wrapper): string {

@@ -60,8 +60,10 @@ function SortableRow({
       {...listeners}
       onClick={onSelect}
       className={cn(
-        'flex cursor-grab items-center justify-between gap-1 rounded-md px-2 py-1.5 text-white transition-colors active:cursor-grabbing',
-        selected ? 'bg-tag-selected hover:brightness-110' : 'bg-tag-unselected hover:brightness-110',
+        'flex cursor-grab items-center justify-between gap-1 rounded-md px-2 py-1.5 transition-colors active:cursor-grabbing',
+        selected
+          ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
+          : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',
         isDragging && 'z-10 opacity-70',
       )}
     >
@@ -73,9 +75,9 @@ function SortableRow({
           event.stopPropagation()
           onClose()
         }}
-        className="shrink-0 rounded-full p-0.5 hover:bg-black/20"
+        className="shrink-0 rounded-full p-0.5 opacity-70 transition-opacity hover:bg-black/20 hover:opacity-100"
       >
-        <X className="size-3.5 text-white" />
+        <X className="size-3.5" />
       </button>
     </div>
   )
@@ -130,7 +132,7 @@ export const TagList = forwardRef<
   }
 
   return (
-    <div className="min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-1">
+    <div className="h-full min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-1">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={tagIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1">

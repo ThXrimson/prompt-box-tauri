@@ -354,8 +354,8 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
         />
       </Navigator>
 
-      <div className="flex min-h-0 flex-1 gap-1.5">
-        <div className="min-h-0 w-48 shrink-0">
+      <div className="flex min-h-0 flex-1 gap-1.5 overflow-hidden">
+        <div className="h-full min-h-0 w-48 shrink-0 overflow-hidden">
           <TagList
             ref={tagListRef}
             tagIds={tagIds}
@@ -370,7 +370,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
             }}
           />
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           <TagCollection
             ref={tagCollectionRef}
             tag={selectedTag}

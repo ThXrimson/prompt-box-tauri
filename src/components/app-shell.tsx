@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { SettingsDialog } from '@/components/settings-dialog'
+import { TitleBar } from '@/components/title-bar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useThemeStore } from '@/store/theme'
@@ -82,31 +83,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-background">
-      <aside className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-2">
-        {NAV_ITEMS.map((item) => (
-          <RailButton
-            key={item.path}
-            active={item.match(location.pathname)}
-            label={item.label}
-            icon={item.icon}
-            onClick={() => navigate(item.path)}
-          />
-        ))}
-        <div className="mt-auto flex flex-col items-center gap-1">
-          <RailButton
-            label="设置"
-            icon={Settings}
-            onClick={() => setSettingsOpen(true)}
-          />
-          <RailButton
-            label={mode === 'dark' ? '切换到浅色' : '切换到深色'}
-            icon={mode === 'dark' ? Sun : Moon}
-            onClick={toggleTheme}
-          />
-        </div>
-      </aside>
-      <main className="min-w-0 flex-1 overflow-hidden p-2">{children}</main>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-background">
+      <TitleBar />
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <aside className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-2">
+          {NAV_ITEMS.map((item) => (
+            <RailButton
+              key={item.path}
+              active={item.match(location.pathname)}
+              label={item.label}
+              icon={item.icon}
+              onClick={() => navigate(item.path)}
+            />
+          ))}
+          <div className="mt-auto flex flex-col items-center gap-1">
+            <RailButton label="设置" icon={Settings} onClick={() => setSettingsOpen(true)} />
+            <RailButton
+              label={mode === 'dark' ? '切换到浅色' : '切换到深色'}
+              icon={mode === 'dark' ? Sun : Moon}
+              onClick={toggleTheme}
+            />
+          </div>
+        </aside>
+        <main className="min-w-0 flex-1 overflow-hidden p-2">{children}</main>
+      </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )

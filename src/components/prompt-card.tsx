@@ -32,8 +32,10 @@ export function PromptCard({
         }
       }}
       className={cn(
-        'relative flex max-w-100 min-w-40 gap-1 rounded-md p-1.5 text-white transition-colors',
-        selected ? 'bg-tag-selected hover:brightness-110' : 'bg-tag-unselected hover:brightness-110',
+        'relative flex max-w-100 min-w-40 gap-1 rounded-md p-1.5 transition-colors',
+        selected
+          ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
+          : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',
         glowing && 'prompt-glow',
       )}
     >
@@ -49,7 +51,7 @@ export function PromptCard({
         className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left"
       >
         <span className="w-full truncate text-xs font-bold">{prompt.text}</span>
-        <span className="w-full truncate text-[11px] font-light text-white/70">
+        <span className="w-full truncate text-[11px] font-light opacity-70">
           {prompt.translation === '' ? prompt.text : prompt.translation}
         </span>
       </button>
@@ -59,7 +61,7 @@ export function PromptCard({
           aria-label="添加到编辑栏"
           title="添加到编辑栏"
           onClick={onAddToWorkspace}
-          className="rounded p-0.5 text-white/80 hover:text-white"
+          className="rounded p-0.5 opacity-75 transition-opacity hover:opacity-100"
         >
           <CirclePlus className="size-3.5" />
         </button>
@@ -68,7 +70,7 @@ export function PromptCard({
           aria-label="复制到剪贴板"
           title="复制到剪贴板"
           onClick={() => void copyText(prompt.text)}
-          className="rounded p-0.5 text-white/80 hover:text-white"
+          className="rounded p-0.5 opacity-75 transition-opacity hover:opacity-100"
         >
           <Copy className="size-3.5" />
         </button>
@@ -78,7 +80,7 @@ export function PromptCard({
             aria-label="从标签中移除提示词"
             title="从标签中移除提示词"
             onClick={onRemove}
-            className="rounded p-0.5 text-white/80 hover:text-white"
+            className="rounded p-0.5 opacity-75 transition-opacity hover:opacity-100"
           >
             <CircleMinus className="size-3.5" />
           </button>
