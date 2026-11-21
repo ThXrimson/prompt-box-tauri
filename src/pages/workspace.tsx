@@ -19,13 +19,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { UNCATEGORIZED, UNCATEGORIZED_LABEL } from '@/lib/models'
 import type { Prompt } from '@/lib/models'
-import {
-  isGroupPromptTag,
-  isLoraPromptTag,
-  isMonoPromptTag,
-  isSpecialPromptTag,
-} from '@/lib/prompt-tag'
 import type { PromptTag } from '@/lib/prompt-tag'
+import { collectUsedPromptIds } from '@/lib/workspace-preview'
 import { useDataStore } from '@/store/data'
 
 export function Workspace({ workspaceId }: { workspaceId: string }) {
@@ -129,31 +124,11 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
     if (!workspace) {
       return []
     }
-    const ids = new Set<string>()
-    const collect = (promptTag: PromptTag) => {
-      const texts: string[] = []
-      if (isGroupPromptTag(promptTag)) {
-        texts.push(...promptTag.subTags.map((sub) => sub.text))
-      } else if (
-        isMonoPromptTag(promptTag) ||
-        isLoraPromptTag(promptTag) ||
-        isSpecialPromptTag(promptTag)
-      ) {
-        texts.push(promptTag.text)
-      }
-      for (const prompt of prompts) {
-        if (texts.includes(prompt.text)) {
-          ids.add(prompt.id)
-        }
-      }
-    }
-    for (const promptTag of workspace.positive as PromptTag[]) {
-      collect(promptTag)
-    }
-    for (const promptTag of workspace.negative as PromptTag[]) {
-      collect(promptTag)
-    }
-    return [...ids]
+    return collectUsedPromptIds(
+      workspace.positive as PromptTag[],
+      workspace.negative as PromptTag[],
+      prompts,
+    )
   }, [workspace, prompts])
 
   const usedTagIds = useMemo(() => {

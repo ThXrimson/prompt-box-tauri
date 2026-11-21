@@ -30,16 +30,20 @@
 
   --color-tag-selected: var(--tag-selected);
   --color-tag-selected-foreground: var(--tag-selected-foreground);
+  --color-tag-selected-accent: var(--tag-selected-accent);
   --color-tag-unselected: var(--tag-unselected);
   --color-tag-unselected-foreground: var(--tag-unselected-foreground);
+  --color-tag-unselected-accent: var(--tag-unselected-accent);
   --color-tag-new: var(--tag-new);
   --color-tag-new-foreground: var(--tag-new-foreground);
+  --color-tag-new-accent: var(--tag-new-accent);
   --color-tag-group: var(--tag-group);
   --color-tag-group-foreground: var(--tag-group-foreground);
   --color-tag-disabled: var(--tag-disabled);
   --color-tag-disabled-foreground: var(--tag-disabled-foreground);
   --color-tag-special: var(--tag-special);
   --color-tag-special-foreground: var(--tag-special-foreground);
+  --color-tag-special-accent: var(--tag-special-accent);
   --color-tag-eol: var(--tag-eol);
   --color-tag-eol-foreground: var(--tag-eol-foreground);
 
@@ -73,16 +77,20 @@
 
   --tag-selected: #4f46e5;
   --tag-selected-foreground: #ffffff;
+  --tag-selected-accent: #4f46e5;
   --tag-unselected: #059669;
   --tag-unselected-foreground: #ffffff;
+  --tag-unselected-accent: #059669;
   --tag-new: #6366f1;
   --tag-new-foreground: #ffffff;
+  --tag-new-accent: #6366f1;
   --tag-group: #eef0f4;
   --tag-group-foreground: #17181c;
   --tag-disabled: #cbd0d9;
   --tag-disabled-foreground: #4b5260;
   --tag-special: #d97706;
   --tag-special-foreground: #ffffff;
+  --tag-special-accent: #d97706;
   --tag-eol: #475569;
   --tag-eol-foreground: #f8fafc;
 }
@@ -107,20 +115,26 @@
   --input: #343945;
   --ring: #818cf8;
 
-  --tag-selected: #4338ca;
-  --tag-selected-foreground: #e0e7ff;
-  --tag-unselected: #047857;
-  --tag-unselected-foreground: #d1fae5;
-  --tag-new: #6d28d9;
-  --tag-new-foreground: #ede9fe;
-  --tag-group: #262a33;
-  --tag-group-foreground: #cbd5e1;
-  --tag-disabled: #33383f;
-  --tag-disabled-foreground: #8b93a1;
-  --tag-special: #b45309;
-  --tag-special-foreground: #fef3c7;
-  --tag-eol: #3f4653;
-  --tag-eol-foreground: #cbd5e1;
+  /* Tinted surfaces with coloured text: dark mode should not reuse the solid
+     light-mode fills. Accents carry state (selection, special, uncollected). */
+  --tag-selected: color-mix(in oklab, #818cf8 27%, #16181d);
+  --tag-selected-foreground: #c7d2fe;
+  --tag-selected-accent: #818cf8;
+  --tag-unselected: color-mix(in oklab, #34d399 16%, #16181d);
+  --tag-unselected-foreground: #a7f3d0;
+  --tag-unselected-accent: #34d399;
+  --tag-new: color-mix(in oklab, #a78bfa 21%, #16181d);
+  --tag-new-foreground: #ddd6fe;
+  --tag-new-accent: #a78bfa;
+  --tag-group: #22262f;
+  --tag-group-foreground: #b8c0cf;
+  --tag-disabled: #20242b;
+  --tag-disabled-foreground: #6b7280;
+  --tag-special: color-mix(in oklab, #fbbf24 18%, #16181d);
+  --tag-special-foreground: #fcd34d;
+  --tag-special-accent: #fbbf24;
+  --tag-eol: #2b313a;
+  --tag-eol-foreground: #b8c0cf;
 }
 
 @layer base {

@@ -60,13 +60,16 @@ function SortableRow({
       {...listeners}
       onClick={onSelect}
       className={cn(
-        'flex cursor-grab items-center justify-between gap-1 rounded-md px-2 py-1.5 transition-colors active:cursor-grabbing',
+        'relative flex cursor-grab items-center justify-between gap-1 rounded-md py-1.5 pr-2 pl-2.5 transition-colors active:cursor-grabbing',
         selected
           ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
           : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',
         isDragging && 'z-10 opacity-70',
       )}
     >
+      {selected ? (
+        <span className="absolute top-1/2 left-0 h-3.5 w-0.5 -translate-y-1/2 rounded-r bg-[var(--tag-selected-accent)]" />
+      ) : null}
       <span className="truncate text-xs font-bold">{text}</span>
       <button
         type="button"
@@ -75,7 +78,7 @@ function SortableRow({
           event.stopPropagation()
           onClose()
         }}
-        className="shrink-0 rounded-full p-0.5 opacity-70 transition-opacity hover:bg-black/20 hover:opacity-100"
+        className="shrink-0 rounded-full p-0.5 opacity-60 transition-all hover:bg-foreground/10 hover:opacity-100"
       >
         <X className="size-3.5" />
       </button>

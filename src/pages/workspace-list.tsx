@@ -1,3 +1,6 @@
+import dayjs from 'dayjs'
+import relativeTime from 'dayjs/plugin/relativeTime'
+import 'dayjs/locale/zh-cn'
 import { Copy, LayoutGrid, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -7,18 +10,54 @@ import { EmptyState } from '@/components/empty-state'
 import { Navigator } from '@/components/navigator'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { UNCATEGORIZED, UNCATEGORIZED_LABEL } from '@/lib/models'
+import type { PromptTag } from '@/lib/prompt-tag'
+import { collectUsedPromptIds, promptTagLabel } from '@/lib/workspace-preview'
 import { useDataStore } from '@/store/data'
 import { confirm } from '@/store/dialog'
 
+dayjs.extend(relativeTime)
+dayjs.locale('zh-cn')
+
+const PREVIEW_TAGS = 3
+const PREVIEW_TEXTS = 3
+
 export function WorkspaceList() {
   const workspaces = useDataStore((state) => state.workspaces)
+  const prompts = useDataStore((state) => state.prompts)
+  const tags = useDataStore((state) => state.tags)
   const navigate = useNavigate()
   const [name, setName] = useState('')
 
-  const sorted = useMemo(
-    () => workspaces.toSorted((a, b) => b.updateTime - a.updateTime),
-    [workspaces],
-  )
+  const cards = useMemo(() => {
+    const tagNames = new Map(tags.map((tag) => [tag.id, tag.text]))
+    return workspaces.toSorted((a, b) => b.updateTime - a.updateTime).map((workspace) => {
+      const positive = workspace.positive as PromptTag[]
+      const negative = workspace.negative as PromptTag[]
+      const entries: { id: string; label: string }[] = []
+      const seen = new Set<string>()
+      for (const id of workspace.tagIds) {
+        if (seen.has(id)) {
+          continue
+        }
+        seen.add(id)
+        const label = id === UNCATEGORIZED ? UNCATEGORIZED_LABEL : tagNames.get(id)
+        if (label) {
+          entries.push({ id, label })
+        }
+      }
+      const preview = positive
+        .map(promptTagLabel)
+        .filter((value): value is string => value !== null && value.length > 0)
+        .slice(0, PREVIEW_TEXTS)
+      return {
+        workspace,
+        entries,
+        preview,
+        promptCount: collectUsedPromptIds(positive, negative, prompts).length,
+      }
+    })
+  }, [workspaces, prompts, tags])
 
   const createWorkspace = async () => {
     try {
@@ -91,47 +130,87 @@ export function WorkspaceList() {
           <Plus />
           添加工作区
         </Button>
+        <span className="ml-auto text-[11px] text-muted-foreground">{cards.length} 个工作区</span>
       </Navigator>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {sorted.length === 0 ? (
+        {cards.length === 0 ? (
           <EmptyState icon={LayoutGrid} title="暂无工作区" description="点击上方按钮新建工作区" />
         ) : (
-          <div className="flex flex-col gap-1.5">
-            {sorted.map((workspace) => (
-              <div
+          <div className="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+            {cards.map(({ workspace, entries, preview, promptCount }) => (
+              <article
                 key={workspace.id}
                 onClick={() => navigate(`/workspace/${workspace.id}`)}
-                className="group flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:bg-accent"
+                className="group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:border-ring/50 hover:bg-accent/40"
               >
-                <span className="truncate text-sm font-medium">
-                  {workspace.name || '未命名'}
-                </span>
-                <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="复制工作区"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void copyWorkspace(workspace.id)
-                    }}
-                  >
-                    <Copy />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="删除工作区"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      void deleteWorkspace(workspace.id, workspace.name || '未命名')
-                    }}
-                  >
-                    <Trash2 />
-                  </Button>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
+                      <LayoutGrid className="size-3.5" />
+                    </span>
+                    <span className="truncate text-sm font-semibold">
+                      {workspace.name || '未命名'}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="复制工作区"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void copyWorkspace(workspace.id)
+                      }}
+                    >
+                      <Copy />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="删除工作区"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void deleteWorkspace(workspace.id, workspace.name || '未命名')
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
+                  </div>
                 </div>
-              </div>
+
+                {entries.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {entries.slice(0, PREVIEW_TAGS).map((entry) => (
+                      <span
+                        key={entry.id}
+                        className="max-w-24 truncate rounded bg-secondary px-1.5 py-0.5 text-[11px] text-secondary-foreground"
+                      >
+                        {entry.label}
+                      </span>
+                    ))}
+                    {entries.length > PREVIEW_TAGS ? (
+                      <span className="text-[11px] text-muted-foreground">
+                        +{entries.length - PREVIEW_TAGS}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-muted-foreground">未关联标签</div>
+                )}
+
+                <p className="line-clamp-2 min-h-8 text-[11px] leading-4 text-muted-foreground">
+                  {preview.length > 0 ? preview.join(' · ') : '编辑区还没有标签'}
+                </p>
+
+                <div className="mt-auto flex items-center gap-1.5 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                  <span>{entries.length} 标签</span>
+                  <span className="opacity-40">·</span>
+                  <span>{promptCount} 提示词</span>
+                  <span className="opacity-40">·</span>
+                  <span className="truncate">{dayjs(workspace.updateTime).fromNow()}更新</span>
+                </div>
+              </article>
             ))}
           </div>
         )}
