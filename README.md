@@ -1,0 +1,49 @@
+# Prompt Box
+
+AI 提示词管理桌面应用：提示词库、标签、示例图片、工作区组合编辑。
+
+Tauri 2 (Rust) + React 19 + TypeScript + shadcn/ui (Base UI) + Tailwind v4。
+
+## 开发
+
+```bash
+npm install
+npm run tauri dev
+```
+
+## 构建
+
+```bash
+npm run tauri build
+```
+
+产物位于 `src-tauri/target/release/`。
+
+## 测试
+
+```bash
+npm test                                  # 前端单元测试 (Vitest)
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+## 数据目录
+
+应用直接读写所选目录中的 `prompt.json` / `tag.json` / `example.json` / `image.json` /
+`workspace.json` 与 `images/`，不做复制。
+
+- 首次启动会提示选择旧版 prompt-box 的 `data` 目录，或使用空库。
+- 选择结果记录在 `<app_config_dir>/config.json`：`{ "dataDir": "..." }`。
+- 环境变量 `PROMPT_BOX_DATA_DIR` 优先级最高，会覆盖界面中的选择。
+- 设置面板可随时切换目录或恢复默认目录（默认 `<app_data_dir>/data`）。
+
+## 快捷键
+
+| 快捷键 | 功能 |
+| --- | --- |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 | 提示词库 / 工作区 / 示例 |
+| Ctrl+F | 聚焦当前页面搜索框 |
+| Ctrl+/ | 快捷键帮助 |
+| Ctrl+Z / Ctrl+Y | 工作区编辑器撤回 / 重做 |
+
+工作区编辑器中的标签支持单击（编辑 / 折叠组）、双击（切换禁用）、右键（复制）、
+中键（删除）、悬停（操作菜单）。

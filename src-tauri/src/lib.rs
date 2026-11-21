@@ -1,0 +1,117 @@
+mod commands;
+mod models;
+mod service;
+mod storage;
+
+use std::borrow::Cow;
+
+use tauri::http::{header, Response, StatusCode};
+use tauri::Manager;
+
+use storage::AppState;
+
+fn content_type_for(file_name: &str) -> &'static str {
+    let ext = file_name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "avif" => "image/avif",
+        "svg" => "image/svg+xml",
+        "ico" => "image/x-icon",
+        _ => "application/octet-stream",
+    }
+}
+
+fn empty_response(status: StatusCode) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(status)
+        .body(Cow::Owned(Vec::new()))
+        .expect("static response")
+}
+
+fn image_response(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+    let raw = request.uri().path().trim_start_matches('/');
+    let Ok(decoded) = percent_encoding::percent_decode_str(raw).decode_utf8() else {
+        return empty_response(StatusCode::BAD_REQUEST);
+    };
+    let file_name = decoded.as_ref();
+    if file_name.is_empty()
+        || file_name.contains('/')
+        || file_name.contains('\\')
+        || file_name.contains("..")
+    {
+        return empty_response(StatusCode::BAD_REQUEST);
+    }
+
+    let state = app.state::<AppState>();
+    let path = state.lock().images_dir().join(file_name);
+    let Ok(bytes) = std::fs::read(&path) else {
+        return empty_response(StatusCode::NOT_FOUND);
+    };
+
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type_for(file_name))
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, "no-cache")
+        .body(Cow::Owned(bytes))
+        .expect("image response")
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::LogDir {
+                        file_name: Some("prompt-box".into()),
+                    }),
+                ])
+                .build(),
+        )
+        .setup(|app| {
+            let state = AppState::new(app.handle())?;
+            app.manage(state);
+            Ok(())
+        })
+        .register_uri_scheme_protocol("image", |ctx, request| {
+            image_response(ctx.app_handle(), &request)
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::other::get_snapshot,
+            commands::other::set_data_dir,
+            commands::other::use_default_data_dir,
+            commands::other::translate_by_deeplx,
+            commands::prompt::create_prompts,
+            commands::prompt::update_prompts,
+            commands::prompt::delete_prompts,
+            commands::tag::create_tags,
+            commands::tag::update_tags,
+            commands::tag::delete_tags,
+            commands::example::create_examples,
+            commands::example::update_examples,
+            commands::example::delete_examples,
+            commands::image::create_images,
+            commands::image::create_image_data_url,
+            commands::image::update_images,
+            commands::image::delete_images,
+            commands::image::save_image,
+            commands::workspace::create_workspaces,
+            commands::workspace::update_workspaces,
+            commands::workspace::delete_workspaces,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while building tauri application");
+}
