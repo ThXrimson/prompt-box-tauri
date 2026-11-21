@@ -19,7 +19,9 @@ import { confirm } from '@/store/dialog'
 dayjs.extend(relativeTime)
 dayjs.locale('zh-cn')
 
-const PAGE_SIZE = 10
+const GRID_GAP = 8
+const MIN_CARD_WIDTH = 180
+const CARD_INFO_HEIGHT = 32
 
 export function ExampleList() {
   const examples = useDataStore((state) => state.examples)
@@ -28,14 +30,44 @@ export function ExampleList() {
   const [page, setPage] = useState(1)
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [lastId, setLastId] = useState<string | null>(null)
+  const [grid, setGrid] = useState({ columns: 5, perPage: 15 })
   const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  // Fit the grid to the visible area so every page is filled edge to edge.
+  useEffect(() => {
+    const element = scrollRef.current
+    if (!element) {
+      return
+    }
+    const measure = () => {
+      const width = element.clientWidth
+      const height = element.clientHeight
+      if (width < 120 || height < 120) {
+        return
+      }
+      const columns = Math.max(2, Math.floor((width + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP)))
+      const cardWidth = (width - GRID_GAP * (columns - 1)) / columns
+      const cardHeight = (cardWidth * 3) / 4 + CARD_INFO_HEIGHT
+      const rows = Math.max(1, Math.floor((height + GRID_GAP) / (cardHeight + GRID_GAP)))
+      setGrid((current) =>
+        current.columns === columns && current.perPage === columns * rows
+          ? current
+          : { columns, perPage: columns * rows },
+      )
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   const sorted = useMemo(
     () => examples.toSorted((a, b) => b.updateTime - a.updateTime),
     [examples],
   )
-  const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
-  const current = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+  const pageSize = grid.perPage
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
+  const current = sorted.slice((page - 1) * pageSize, page * pageSize)
 
   const imageMap = useMemo(() => new Map(images.map((image) => [image.id, image])), [images])
 
@@ -49,8 +81,8 @@ export function ExampleList() {
     }
   }, [page, pageCount])
 
-  const info = `第 ${sorted.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-${Math.min(
-    page * PAGE_SIZE,
+  const info = `第 ${sorted.length === 0 ? 0 : (page - 1) * pageSize + 1}-${Math.min(
+    page * pageSize,
     sorted.length,
   )} 项，共 ${sorted.length} 项`
 
@@ -128,8 +160,11 @@ export function ExampleList() {
             />
           ) : (
             <div
-              className="grid gap-2"
-              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))' }}
+              className="grid"
+              style={{
+                gap: GRID_GAP,
+                gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
+              }}
             >
               {current.map((example) => {
                 const image = example.imageIds[0] ? imageMap.get(example.imageIds[0]) : undefined
@@ -182,7 +217,7 @@ export function ExampleList() {
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-2">
-          <Pagination page={page} pageCount={pageCount} onChange={setPage} />
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} withJump />
           <div className="ml-auto flex items-center gap-1">
             <Tooltip>
               <TooltipTrigger

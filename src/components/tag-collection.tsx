@@ -243,7 +243,7 @@ export const TagCollection = forwardRef<
           {visible.length === 0 ? (
             <EmptyState icon={Plus} title="暂无提示词" />
           ) : (
-            <div className="flex flex-wrap content-start gap-1.5">
+            <div className="grid gap-1.5 [grid-template-columns:repeat(auto-fit,minmax(190px,1fr))]">
               {visible.map((prompt) => (
                 <div
                   key={prompt.id}
@@ -254,6 +254,7 @@ export const TagCollection = forwardRef<
                       cardRefs.current.delete(prompt.text)
                     }
                   }}
+                  className="min-w-0"
                 >
                   <PromptCard
                     prompt={prompt}

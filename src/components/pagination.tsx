@@ -1,4 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
@@ -22,16 +23,72 @@ function pageItems(page: number, pageCount: number): (number | 'gap')[] {
   return items
 }
 
+function PageJump({
+  page,
+  pageCount,
+  onChange,
+}: {
+  page: number
+  pageCount: number
+  onChange: (page: number) => void
+}) {
+  const [draft, setDraft] = useState(String(page))
+
+  useEffect(() => {
+    setDraft(String(page))
+  }, [page])
+
+  const commit = () => {
+    const parsed = Number.parseInt(draft, 10)
+    if (Number.isNaN(parsed)) {
+      setDraft(String(page))
+      return
+    }
+    const next = Math.min(pageCount, Math.max(1, parsed))
+    setDraft(String(next))
+    if (next !== page) {
+      onChange(next)
+    }
+  }
+
+  return (
+    <label className="ml-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+      跳至
+      <input
+        type="number"
+        min={1}
+        max={pageCount}
+        value={draft}
+        aria-label="跳转页码"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+          } else if (event.key === 'Escape') {
+            setDraft(String(page))
+          }
+        }}
+        className="h-6 w-11 rounded border border-border bg-card text-center text-[11px] text-foreground tabular-nums outline-none focus-visible:border-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      / {pageCount}
+    </label>
+  )
+}
+
 export function Pagination({
   page,
   pageCount,
   onChange,
   className,
+  withJump = false,
 }: {
   page: number
   pageCount: number
   onChange: (page: number) => void
   className?: string
+  withJump?: boolean
 }) {
   if (pageCount <= 1) {
     return null
@@ -80,6 +137,7 @@ export function Pagination({
       >
         <ChevronRight className="size-3.5" />
       </button>
+      {withJump ? <PageJump page={page} pageCount={pageCount} onChange={onChange} /> : null}
     </div>
   )
 }
