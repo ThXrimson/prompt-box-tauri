@@ -32,8 +32,19 @@ export function ExampleList() {
   const [lastId, setLastId] = useState<string | null>(null)
   const [grid, setGrid] = useState({ columns: 5, perPage: 15 })
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const cardRefs = useRef(new Map<string, HTMLDivElement>())
 
-  // Fit the grid to the visible area so every page is filled edge to edge.
+  // The card grid is sized from the available area, but the inspector panel must
+  // not re-page the list under the pointer: while it is open the grid keeps the
+  // height it had before it opened, so the current page never shifts.
+  const panelOpenRef = useRef(false)
+  const baseHeightRef = useRef(0)
+  const pageRef = useRef(page)
+  const perPageRef = useRef(grid.perPage)
+  panelOpenRef.current = currentId !== null
+  pageRef.current = page
+  perPageRef.current = grid.perPage
+
   useEffect(() => {
     const element = scrollRef.current
     if (!element) {
@@ -41,25 +52,46 @@ export function ExampleList() {
     }
     const measure = () => {
       const width = element.clientWidth
-      const height = element.clientHeight
-      if (width < 120 || height < 120) {
+      if (width < 120) {
         return
+      }
+      const height = panelOpenRef.current ? baseHeightRef.current : element.clientHeight
+      if (height < 120) {
+        return
+      }
+      if (!panelOpenRef.current) {
+        baseHeightRef.current = height
       }
       const columns = Math.max(2, Math.floor((width + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP)))
       const cardWidth = (width - GRID_GAP * (columns - 1)) / columns
       const cardHeight = (cardWidth * 3) / 4 + CARD_INFO_HEIGHT
       const rows = Math.max(1, Math.floor((height + GRID_GAP) / (cardHeight + GRID_GAP)))
+      const perPage = columns * rows
       setGrid((current) =>
-        current.columns === columns && current.perPage === columns * rows
+        current.columns === columns && current.perPage === perPage
           ? current
-          : { columns, perPage: columns * rows },
+          : { columns, perPage },
       )
+      if (perPage !== perPageRef.current) {
+        // Keep the item at the top of the page visible instead of jumping.
+        const anchor = (pageRef.current - 1) * perPageRef.current
+        setPage(Math.floor(anchor / perPage) + 1)
+      }
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
+
+  // Bring the card that was just clicked back into view when the panel opens.
+  useEffect(() => {
+    if (!currentId) {
+      return
+    }
+    const element = cardRefs.current.get(currentId)
+    element?.scrollIntoView({ block: 'nearest' })
+  }, [currentId])
 
   const sorted = useMemo(
     () => examples.toSorted((a, b) => b.updateTime - a.updateTime),
@@ -171,6 +203,13 @@ export function ExampleList() {
                 return (
                   <div
                     key={example.id}
+                    ref={(element) => {
+                      if (element) {
+                        cardRefs.current.set(example.id, element)
+                      } else {
+                        cardRefs.current.delete(example.id)
+                      }
+                    }}
                     onClick={() => setCurrentId(example.id)}
                     onContextMenu={(event) => {
                       event.preventDefault()
