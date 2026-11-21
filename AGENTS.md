@@ -1,6 +1,6 @@
 # AGENTS.md
 
-AI 提示词管理桌面应用。本仓库是旧 Electron + Vue 3 版 `../prompt-box` 的重写：
+AI 提示词管理桌面应用。本仓库是旧 Electron + Vue 3 版 `prompt-box` 的重写：
 Rust/Tauri 2 后端 + React 19 前端。旧版仅作行为参照，**不要修改它**。
 
 ## 命令
