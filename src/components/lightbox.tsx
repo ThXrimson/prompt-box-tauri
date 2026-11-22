@@ -47,7 +47,14 @@ export function Lightbox({
         className="max-w-[92vw] gap-0 border-none bg-transparent p-0 shadow-none ring-0 sm:max-w-[92vw]"
       >
         <DialogTitle className="sr-only">图片预览</DialogTitle>
-        <div className="flex items-center justify-center gap-2">
+        <div
+          className="flex min-h-[82vh] items-center justify-center gap-2"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              onOpenChange(false)
+            }
+          }}
+        >
           {total > 1 ? (
             <button
               type="button"
