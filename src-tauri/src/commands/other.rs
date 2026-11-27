@@ -1,7 +1,10 @@
+use std::path::Path;
 use std::time::Duration;
 
+use tauri::ipc::Channel;
 use tauri::State;
 
+use crate::hash::{HashJobs, HashProgress};
 use crate::models::{ApiError, ApiResult, Snapshot};
 use crate::storage::{self, AppState};
 
@@ -21,11 +24,30 @@ pub fn use_default_data_dir(state: State<'_, AppState>) -> ApiResult<Snapshot> {
 }
 
 #[tauri::command]
-pub async fn file_sha256(path: String) -> ApiResult<String> {
-    tauri::async_runtime::spawn_blocking(move || crate::hash::sha256_hex(std::path::Path::new(&path)))
-        .await
-        .map_err(|error| ApiError::store(format!("哈希计算失败: {error}")))?
-        .map_err(|message| ApiError::invalid_param(message))
+pub async fn file_sha256(
+    path: String,
+    job_id: String,
+    on_progress: Channel<HashProgress>,
+    jobs: State<'_, HashJobs>,
+) -> ApiResult<Option<String>> {
+    let flag = jobs.register(&job_id);
+    let jobs = (*jobs).clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        crate::hash::sha256_file(Path::new(&path), &flag, |read, total| {
+            let _ = on_progress.send(HashProgress { read, total });
+        })
+    })
+    .await;
+    jobs.remove(&job_id);
+    match result {
+        Ok(value) => value.map_err(|message| ApiError::invalid_param(message)),
+        Err(error) => Err(ApiError::store(format!("哈希计算失败: {error}"))),
+    }
+}
+
+#[tauri::command]
+pub fn hash_cancel(job_id: String, jobs: State<'_, HashJobs>) -> bool {
+    jobs.cancel(&job_id)
 }
 
 #[tauri::command]

@@ -1,8 +1,9 @@
+import { Channel } from '@tauri-apps/api/core'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ExternalLink, Loader2, RotateCcw, Upload } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Copy, ExternalLink, Loader2, RotateCcw, Upload } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -12,12 +13,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { copyText } from '@/lib/clipboard'
 import { errorMessage } from '@/lib/errors'
 import { call } from '@/lib/invoke'
 import { cn } from '@/lib/utils'
 
 const CIVITAI_SEARCH = 'https://civitai.red/search/models?query='
 const HASH_LENGTH = 10
+
+interface HashProgress {
+  read: number
+  total: number
+}
 
 interface HashResult {
   fileName: string
@@ -29,6 +36,20 @@ function fileNameOf(path: string): string {
   return parts[parts.length - 1] || path
 }
 
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) {
+    return '0 B'
+  }
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  let size = value
+  let unit = 0
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024
+    unit++
+  }
+  return `${size >= 10 || unit === 0 ? size.toFixed(0) : size.toFixed(1)} ${units[unit]}`
+}
+
 export function HashTool({
   open,
   onOpenChange,
@@ -37,24 +58,70 @@ export function HashTool({
   onOpenChange: (open: boolean) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [progress, setProgress] = useState<HashProgress | null>(null)
   const [result, setResult] = useState<HashResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const jobRef = useRef<string | null>(null)
 
   const compute = useCallback(async (path: string) => {
+    const previous = jobRef.current
+    if (previous) {
+      void call<boolean>('hash_cancel', { jobId: previous }).catch(() => undefined)
+    }
+    const jobId = crypto.randomUUID()
+    jobRef.current = jobId
     setBusy(true)
+    setCancelling(false)
     setError(null)
+    setResult(null)
+    setProgress({ read: 0, total: 0 })
+
     try {
-      const full = await call<string>('file_sha256', { path })
+      const channel = new Channel<HashProgress>()
+      channel.onmessage = (payload) => {
+        if (jobRef.current === jobId) {
+          setProgress(payload)
+        }
+      }
+      const full = await call<string | null>('file_sha256', { path, jobId, onProgress: channel })
+      if (jobRef.current !== jobId) {
+        return
+      }
+      if (full === null) {
+        setResult(null)
+        return
+      }
       setResult({
         fileName: fileNameOf(path),
         hash: full.slice(0, HASH_LENGTH).toUpperCase(),
       })
     } catch (caught) {
-      setResult(null)
-      setError(errorMessage(caught))
+      if (jobRef.current === jobId) {
+        setResult(null)
+        setError(errorMessage(caught))
+      }
     } finally {
-      setBusy(false)
+      if (jobRef.current === jobId) {
+        jobRef.current = null
+        setBusy(false)
+        setCancelling(false)
+        setProgress(null)
+      }
+    }
+  }, [])
+
+  const cancel = useCallback(async () => {
+    const jobId = jobRef.current
+    if (!jobId) {
+      return
+    }
+    setCancelling(true)
+    try {
+      await call<boolean>('hash_cancel', { jobId })
+    } catch {
+      setCancelling(false)
     }
   }, [])
 
@@ -100,6 +167,20 @@ export function HashTool({
     }
   }, [open, compute])
 
+  useEffect(() => {
+    if (open) {
+      return
+    }
+    const jobId = jobRef.current
+    if (jobId) {
+      void call<boolean>('hash_cancel', { jobId }).catch(() => undefined)
+    }
+  }, [open])
+
+  const percent =
+    progress && progress.total > 0
+      ? Math.min(100, Math.round((progress.read / progress.total) * 100))
+      : 0
   const url = result ? `${CIVITAI_SEARCH}${result.hash}` : ''
 
   return (
@@ -129,6 +210,31 @@ export function HashTool({
           <span className="text-[11px] text-muted-foreground">支持大文件，流式计算，不占用内存</span>
         </button>
 
+        {busy ? (
+          <div className="space-y-1">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-150"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span className="min-w-0 truncate">
+                {percent}% · {formatBytes(progress?.read ?? 0)}
+                {progress && progress.total > 0 ? ` / ${formatBytes(progress.total)}` : ''}
+              </span>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={cancelling}
+                onClick={() => void cancel()}
+              >
+                {cancelling ? '取消中…' : '取消计算'}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
         {error ? <p className="text-[11px] break-all text-destructive">{error}</p> : null}
 
         {result ? (
@@ -141,6 +247,10 @@ export function HashTool({
               <Button size="sm" onClick={() => void openUrl(url)}>
                 <ExternalLink />
                 在 Civitai 搜索
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void copyText(url)}>
+                <Copy />
+                复制链接
               </Button>
               <Button
                 size="sm"

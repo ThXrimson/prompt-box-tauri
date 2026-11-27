@@ -49,9 +49,9 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 `<app_data_dir>/data`。配置的目录不存在时记 warn 并回退默认目录（不崩溃、不改写配置）。
 `first_run` = 配置文件不存在 **且** 环境变量未设置。展示/写回路径前用 `display_path()` 去掉 Windows 的 `\\?\` 前缀。
 
-**命令**（共 22 个，新增必须同时登记到 `lib.rs::generate_handler!` 与前端 `call()`）：
+**命令**（共 23 个，新增必须同时登记到 `lib.rs::generate_handler!` 与前端 `call()`）：
 
-`get_snapshot` `set_data_dir` `use_default_data_dir` `translate_by_deeplx` `file_sha256`
+`get_snapshot` `set_data_dir` `use_default_data_dir` `translate_by_deeplx` `file_sha256` `hash_cancel`
 `create|update|delete_prompts` `create_tags|update_tags|delete_tags`
 `create|update|delete_examples` `create_images` `create_image_data_url` `update_images` `delete_images` `save_image`
 `create|update|delete_workspaces`

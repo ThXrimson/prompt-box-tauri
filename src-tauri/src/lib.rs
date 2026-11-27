@@ -85,6 +85,7 @@ pub fn run() {
         .setup(|app| {
             let state = AppState::new(app.handle())?;
             app.manage(state);
+            app.manage(hash::HashJobs::default());
             Ok(())
         })
         .register_uri_scheme_protocol("image", |ctx, request| {
@@ -95,6 +96,7 @@ pub fn run() {
             commands::other::set_data_dir,
             commands::other::use_default_data_dir,
             commands::other::file_sha256,
+            commands::other::hash_cancel,
             commands::other::translate_by_deeplx,
             commands::prompt::create_prompts,
             commands::prompt::update_prompts,
