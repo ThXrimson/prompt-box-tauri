@@ -30,6 +30,6 @@ pub fn update_examples(
 pub fn delete_examples(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult<Snapshot> {
     let mut data = state.lock();
     service::delete_examples(&mut data, &ids);
-    persist(&data, &["example", "prompt", "image"])?;
+    persist(&data, &["example", "prompt", "model", "image"])?;
     Ok(data.snapshot(state.override_dir.as_deref()))
 }

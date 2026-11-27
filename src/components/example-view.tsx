@@ -27,10 +27,12 @@ type TabField = (typeof TABS)[number]['value']
 export function ExampleView({
   exampleId,
   promptId,
+  modelId,
   className,
 }: {
   exampleId: string
   promptId?: string
+  modelId?: string
   className?: string
 }) {
   const navigate = useNavigate()
@@ -127,6 +129,34 @@ export function ExampleView({
     }
   }
 
+  const removeFromModel = async () => {
+    if (!modelId) {
+      return
+    }
+    const ok = await confirm({
+      title: '从模型中移除示例？',
+      description: '示例本身会保留在示例库中',
+      confirmText: '移除',
+    })
+    if (!ok) {
+      return
+    }
+    const model = useDataStore.getState().models.find((item) => item.id === modelId)
+    if (!model) {
+      toast.error('模型不存在')
+      return
+    }
+    try {
+      await useDataStore.getState().model.update({
+        id: modelId,
+        exampleIds: model.exampleIds.filter((id) => id !== exampleId),
+      })
+      toast.success('从模型中移除示例成功')
+    } catch {
+      toast.error('从模型中移除示例失败')
+    }
+  }
+
   const deleteExample = async () => {
     const ok = await confirm({
       title: '删除此示例？',
@@ -210,7 +240,16 @@ export function ExampleView({
           <Button variant="ghost" size="icon-xs" aria-label="复制" onClick={() => void copyCurrent()}>
             <Copy />
           </Button>
-          {promptId ? (
+          {modelId ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="从模型中移除"
+              onClick={() => void removeFromModel()}
+            >
+              <Undo2 />
+            </Button>
+          ) : promptId ? (
             <Button
               variant="ghost"
               size="icon-xs"
@@ -236,7 +275,7 @@ export function ExampleView({
           >
             <Images />
           </Button>
-          {promptId ? null : (
+          {promptId || modelId ? null : (
             <MultiSelect
               className="ml-auto w-56"
               options={promptOptions}

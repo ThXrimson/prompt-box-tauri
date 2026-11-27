@@ -37,6 +37,10 @@ export function useGlobalShortcuts({ onToggleHelp }: { onToggleHelp: () => void 
           event.preventDefault()
           navigate('/examples')
           break
+        case '4':
+          event.preventDefault()
+          navigate('/models')
+          break
         case 'f':
         case 'F':
           event.preventDefault()

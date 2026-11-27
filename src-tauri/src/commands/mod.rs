@@ -1,5 +1,6 @@
 pub mod example;
 pub mod image;
+pub mod model;
 pub mod other;
 pub mod prompt;
 pub mod tag;

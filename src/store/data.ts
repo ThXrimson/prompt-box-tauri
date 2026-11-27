@@ -5,7 +5,9 @@ import { call } from '@/lib/invoke'
 import type {
   Example,
   Image,
+  Model,
   NewExample,
+  NewModel,
   NewPrompt,
   NewWorkspace,
   Prompt,
@@ -13,13 +15,17 @@ import type {
   Tag,
   UpdateExample,
   UpdateImage,
+  UpdateModel,
   UpdatePrompt,
   UpdateTag,
   UpdateWorkspace,
   Workspace,
 } from '@/lib/models'
 
-type Collections = Pick<Snapshot, 'prompts' | 'tags' | 'examples' | 'images' | 'workspaces'>
+type Collections = Pick<
+  Snapshot,
+  'prompts' | 'tags' | 'examples' | 'images' | 'workspaces' | 'models'
+>
 
 export interface PromptApi {
   create: (prompt: NewPrompt) => Promise<Prompt>
@@ -50,6 +56,12 @@ export interface ImageApi {
   save: (id: string, dest: string) => Promise<boolean>
 }
 
+export interface ModelApi {
+  create: (model: NewModel) => Promise<Model>
+  update: (model: UpdateModel) => Promise<Model>
+  delete: (id: string) => Promise<Snapshot>
+}
+
 export interface WorkspaceApi {
   create: (workspace: NewWorkspace) => Promise<Workspace>
   update: (workspace: UpdateWorkspace) => Promise<Workspace>
@@ -71,6 +83,7 @@ interface DataState extends Collections {
   example: ExampleApi
   image: ImageApi
   workspace: WorkspaceApi
+  model: ModelApi
 }
 
 function collectionsOf(snapshot: Snapshot): Collections {
@@ -80,6 +93,7 @@ function collectionsOf(snapshot: Snapshot): Collections {
     examples: snapshot.examples,
     images: snapshot.images,
     workspaces: snapshot.workspaces,
+    models: snapshot.models,
   }
 }
 
@@ -116,6 +130,7 @@ export const useDataStore = create<DataState>((set) => ({
   examples: [],
   images: [],
   workspaces: [],
+  models: [],
 
   initialize: async () => {
     set({ loading: true, error: null })
@@ -264,6 +279,30 @@ export const useDataStore = create<DataState>((set) => ({
       return snapshot
     },
     save: (id, dest) => call<boolean>('save_image', { id, dest }),
+  },
+
+  model: {
+    create: async (model) => {
+      const created = single(
+        await call<Model[]>('create_models', { models: [model] }),
+        '创建模型失败',
+      )
+      set((state) => ({ models: [...state.models, created] }))
+      return created
+    },
+    update: async (model) => {
+      const updated = single(
+        await call<Model[]>('update_models', { models: [model] }),
+        '更新模型失败',
+      )
+      set((state) => ({ models: mergeById(state.models, [updated]) }))
+      return updated
+    },
+    delete: async (id) => {
+      const snapshot = await call<Snapshot>('delete_models', { ids: [id] })
+      set(collectionsOf(snapshot))
+      return snapshot
+    },
   },
 
   workspace: {

@@ -25,8 +25,13 @@ pub struct Prompt {
     pub kind: PromptKind,
     #[serde(default)]
     pub related_texts: Vec<String>,
-    #[serde(default)]
+    /// Legacy free-text base models from the first version of the hash/model
+    /// field. Read once so `run_consistency_cleanup` can migrate them into
+    /// `Model` records; never written back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub base_models: Vec<String>,
+    #[serde(default)]
+    pub model_ids: Vec<String>,
     #[serde(default)]
     pub tag_ids: Vec<String>,
     #[serde(default)]
@@ -46,7 +51,7 @@ pub struct NewPrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
-    pub base_models: Option<Vec<String>>,
+    pub model_ids: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,
@@ -62,10 +67,44 @@ pub struct UpdatePrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
-    pub base_models: Option<Vec<String>>,
+    pub model_ids: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub example_ids: Vec<String>,
+    #[serde(default)]
+    pub inference_params: String,
+    pub create_time: i64,
+    pub update_time: i64,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NewModel {
+    pub name: String,
+    pub tags: Option<Vec<String>>,
+    pub example_ids: Option<Vec<String>>,
+    pub inference_params: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UpdateModel {
+    pub id: String,
+    pub name: Option<String>,
+    pub tags: Option<Vec<String>>,
+    pub example_ids: Option<Vec<String>>,
+    pub inference_params: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -178,6 +217,7 @@ pub struct Snapshot {
     pub examples: Vec<Example>,
     pub images: Vec<Image>,
     pub workspaces: Vec<Workspace>,
+    pub models: Vec<Model>,
     pub data_dir: String,
     pub data_dir_override: Option<String>,
     pub first_run: bool,

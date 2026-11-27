@@ -11,6 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { WelcomeDialog } from '@/components/welcome-dialog'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { ExampleList } from '@/pages/example-list'
+import { ModelList } from '@/pages/model-list'
 import { PromptCollection } from '@/pages/prompt-collection'
 import { Workspace } from '@/pages/workspace'
 import { WorkspaceList } from '@/pages/workspace-list'
@@ -41,6 +42,7 @@ function Pages() {
   const isPromptCollection = path === '/prompt-collection' || path === '/'
   const isWorkspaceList = path === '/workspaces'
   const isExamples = path === '/examples'
+  const isModels = path === '/models'
   const isWorkspace = routeWorkspaceId !== undefined
 
   return (
@@ -53,6 +55,9 @@ function Pages() {
       </div>
       <div data-page hidden={!isExamples} className="h-full min-h-0">
         <ExampleList />
+      </div>
+      <div data-page hidden={!isModels} className="h-full min-h-0">
+        <ModelList />
       </div>
       <div data-page hidden={!isWorkspace} className="h-full min-h-0">
         {workspaceId ? <Workspace workspaceId={workspaceId} /> : null}

@@ -21,7 +21,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | 路径 | 职责 |
 | --- | --- |
 | `src-tauri/src/models.rs` | 所有 serde 结构体，`rename_all = "camelCase"`；`PromptKind` 为 lowercase |
-| `src-tauri/src/storage.rs` | `AppState`/`Data`、数据目录解析、读写、一致性清理、**10 个单元测试** |
+| `src-tauri/src/storage.rs` | `AppState`/`Data`、数据目录解析、读写、一致性清理、**18 个单元测试** |
 | `src-tauri/src/service.rs` | 纯领域逻辑（增删改、重复校验、级联），只吃 `&mut Data`，无 Tauri 依赖 → 测试入口 |
 | `src-tauri/src/commands/` | 极薄的 `#[tauri::command]` 包装：取锁 → 调 service → `persist()` → 返回 |
 | `src-tauri/src/lib.rs` | builder、插件、`image://` 协议、`generate_handler!` 注册表 |
@@ -29,19 +29,20 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | `src/lib/models.ts` | 与 `models.rs` 一一对应的 TS 类型 |
 | `src/lib/invoke.ts` · `errors.ts` | `call<T>()` 封装 + `ApiError { code }` / `isCode()` |
 | `src/lib/history.ts` | `EditorHistory`（纯类，可测）+ `useEditorHistory` 钩子 |
-| `src/store/data.ts` | 唯一数据源（zustand）：`initialize/setDataDir/useDefaultDataDir` + 五个命名空间 |
+| `src/store/data.ts` | 唯一数据源（zustand）：`initialize/setDataDir/useDefaultDataDir` + 六个命名空间 |
 | `src/store/theme.ts` · `store/dialog.ts` | 主题、Promise 化的 `confirm()` / `prompt()` |
 | `src/components/ui/` | shadcn 生成件（Base UI），**不要手改风格**，改令牌去 `src/index.css` |
 | `src/components/` | 业务组件（见下） |
-| `src/pages/` | 四个页面：`prompt-collection` / `workspace-list` / `workspace` / `example-list` |
+| `src/pages/` | 五个页面：`prompt-collection` / `workspace-list` / `workspace` / `example-list` / `model-list` |
 
 业务组件分工：`app-shell`（左导航栏）、`prompt-detail`（提示词全字段）、`tag-editor`、`tag-list`、
 `tag-collection`、`prompt-card`、`workspace-editor`（工具栏 + 高度拖拽）、`draggable-tags`（标签画布）、
-`example-view`、`gallery`、`lightbox`、`multi-select`、`combobox`、`image-source-dialog`、`dialog-host`、`shortcut-help`。
+`example-view`、`example-manager`、`gallery`、`lightbox`、`multi-select`、`combobox`、`image-source-dialog`、
+`model-detail`、`model-browser`、`dialog-host`、`shortcut-help`。
 
 ## 数据层
 
-**存储**：数据目录内 `prompt.json` / `tag.json` / `example.json` / `image.json` / `workspace.json` +
+**存储**：数据目录内 `prompt.json` / `tag.json` / `example.json` / `image.json` / `workspace.json` / `model.json` +
 `images/`。逐集合读取（文件缺失 = 空数组），写入 `to_string_pretty` → `<file>.tmp` → `rename`（原子）。
 每次变更立即落盘，前端**没有**自动保存定时器。
 
@@ -49,12 +50,13 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 `<app_data_dir>/data`。配置的目录不存在时记 warn 并回退默认目录（不崩溃、不改写配置）。
 `first_run` = 配置文件不存在 **且** 环境变量未设置。展示/写回路径前用 `display_path()` 去掉 Windows 的 `\\?\` 前缀。
 
-**命令**（共 23 个，新增必须同时登记到 `lib.rs::generate_handler!` 与前端 `call()`）：
+**命令**（共 26 个，新增必须同时登记到 `lib.rs::generate_handler!` 与前端 `call()`）：
 
 `get_snapshot` `set_data_dir` `use_default_data_dir` `translate_by_deeplx` `file_sha256` `hash_cancel`
 `create|update|delete_prompts` `create_tags|update_tags|delete_tags`
 `create|update|delete_examples` `create_images` `create_image_data_url` `update_images` `delete_images` `save_image`
 `create|update|delete_workspaces`
+`create|update|delete_models`
 
 写命令只返回受影响的集合；**删除一律返回完整 `Snapshot`**（级联会跨集合）。
 
@@ -63,9 +65,12 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 `TRANSLATE_TIMEOUT` `TRANSLATE_SERVICE_ERROR` `TRANSLATE_NETWORK_ERROR` `TRANSLATE_PARSE_ERROR`
 
 **不变式**
-- 提示词 `text` 全局唯一、标签 `text` 全局唯一；冲突返回 `EXISTS` 且**不做任何修改**。
-- 级联删除：示例 → 清 `prompt.exampleIds` + 删其图片记录与文件；图片 → 清 `example.imageIds` + 删文件；
-  标签 → 清 `prompt.tagIds` / `workspace.tagIds`；提示词/工作区无下游。
+- 提示词 `text` 全局唯一、标签 `text` 全局唯一、模型 `name` 全局唯一；冲突返回 `EXISTS` 且**不做任何修改**。
+- 级联删除：示例 → 清 `prompt.exampleIds` / `model.exampleIds` + 删其图片记录与文件；图片 → 清 `example.imageIds` + 删文件；
+  标签 → 清 `prompt.tagIds` / `workspace.tagIds`；模型 → 清 `prompt.modelIds`；提示词/工作区无下游。
+- 模型的 `tags` 是普通字符串数组，与提示词标签实体无关；候选项由前端从全部模型在线汇总，不落独立集合。
+- 旧版 `prompt.baseModels`（Lora 适用模型的早期字符串实现）在加载时由 `run_consistency_cleanup` 迁移为
+  `Model` 实体并写入 `prompt.modelIds`，之后不再序列化。
 - `"uncategorized"` 是虚拟标签（未分类），清理时永远视为合法，不要落库成真标签。
 - `workspace.positive/negative` 在 Rust 里是 `Vec<serde_json::Value>`：标签 schema 由前端拥有，旧数据必须原样往返。
 - 图片只接受 `infer` 判定为 `image/*` 的字节；文件名 `<uuid>.<ext>`；前端 URL 用 `convertFileSrc(name, 'image')`。
@@ -73,7 +78,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 
 ## 前端约定
 
-- **状态**：只用 `useDataStore`。`create/update` 会合并返回实体；`delete*` 用 Snapshot 整体替换五个集合。
+- **状态**：只用 `useDataStore`。`create/update` 会合并返回实体；`delete*` 用 Snapshot 整体替换六个集合。
   组件内派生数据用 `useMemo`（如 `new Map(prompts.map(...))`），不要新建第二个 store。
 - **IPC**：`await call<T>('create_prompts', { prompts: [input] })`；参数名用 camelCase（Tauri 自动转 snake_case）。
 - **错误**：`catch (e) { if (isCode(e, 'EXISTS')) toast.warning('提示词已存在') ... }`。旧版中文提示文案是合同，照搬。
@@ -81,10 +86,10 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
   由 `DialogHost` 统一渲染。不要引入 ElMessageBox / window.confirm。
 - **提示**：`sonner` 的 `toast.success/warning/error/info`；`<Toaster position="bottom-right" theme={mode} />` 已挂载。
 - **主题**：`useThemeStore`（`theme-mode`，缺省 **dark**）；`applyStoredTheme()` 在 `main.tsx` 首帧前执行。
-- **路由**：`HashRouter` + KeepAlive——四个页面**同时挂载**，靠 `<div data-page hidden>` 切换。
+- **路由**：`HashRouter` + KeepAlive——五个页面**同时挂载**，靠 `<div data-page hidden>` 切换。
   新页面必须：包 `data-page`、搜索框外层加 `data-search-input`（Ctrl+F 的定位选择器是
   `[data-page]:not([hidden]) [data-search-input] input`）。
-- **快捷键**：全局在 `hooks/use-global-shortcuts.ts`（Ctrl+1/2/3、Ctrl+F、Ctrl+/）；工作区的 Ctrl+Z/Y 在
+- **快捷键**：全局在 `hooks/use-global-shortcuts.ts`（Ctrl+1/2/3/4、Ctrl+F、Ctrl+/）；工作区的 Ctrl+Z/Y 在
   `pages/workspace.tsx` 内监听；快捷键清单在 `components/shortcut-help.tsx` 的 `SHORTCUTS`，新增要同步这里。
 
 ## prompt-tag 契约

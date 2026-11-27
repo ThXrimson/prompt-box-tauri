@@ -1,6 +1,7 @@
 use crate::models::{
-    ApiError, ApiResult, Example, Image, NewExample, NewPrompt, NewWorkspace, Prompt, Tag,
-    UpdateExample, UpdateImage, UpdatePrompt, UpdateTag, UpdateWorkspace, Workspace,
+    ApiError, ApiResult, Example, Image, Model, NewExample, NewModel, NewPrompt, NewWorkspace, Prompt,
+    Tag, UpdateExample, UpdateImage, UpdateModel, UpdatePrompt, UpdateTag, UpdateWorkspace,
+    Workspace,
 };
 use crate::storage::{now_ms, Data};
 
@@ -31,7 +32,8 @@ pub fn create_prompts(data: &mut Data, prompts: Vec<NewPrompt>) -> ApiResult<Vec
             source: input.source.unwrap_or_default(),
             kind: input.kind.unwrap_or_default(),
             related_texts: input.related_texts.unwrap_or_default(),
-            base_models: input.base_models.unwrap_or_default(),
+            base_models: Vec::new(),
+            model_ids: input.model_ids.unwrap_or_default(),
             tag_ids: input.tag_ids.unwrap_or_default(),
             example_ids: input.example_ids.unwrap_or_default(),
             rate: input.rate.unwrap_or(0),
@@ -83,8 +85,8 @@ pub fn update_prompts(data: &mut Data, prompts: Vec<UpdatePrompt>) -> ApiResult<
         if let Some(value) = input.related_texts {
             next.related_texts = value;
         }
-        if let Some(value) = input.base_models {
-            next.base_models = value;
+        if let Some(value) = input.model_ids {
+            next.model_ids = value;
         }
         if let Some(value) = input.tag_ids {
             next.tag_ids = value;
@@ -106,6 +108,81 @@ pub fn update_prompts(data: &mut Data, prompts: Vec<UpdatePrompt>) -> ApiResult<
 
 pub fn delete_prompts(data: &mut Data, ids: &[String]) {
     data.prompts.retain(|item| !ids.contains(&item.id));
+}
+
+pub fn create_models(data: &mut Data, models: Vec<NewModel>) -> ApiResult<Vec<Model>> {
+    let mut seen: Vec<String> = data.models.iter().map(|item| item.name.clone()).collect();
+    let now = now_ms();
+    let mut created = Vec::with_capacity(models.len());
+
+    for input in models {
+        let name = require_text(&input.name, "模型名")?;
+        if seen.iter().any(|existing| existing == &name) {
+            return Err(ApiError::exists(format!("模型已存在: {name}")));
+        }
+        seen.push(name.clone());
+        created.push(Model {
+            id: uuid::Uuid::new_v4().to_string(),
+            name,
+            tags: input.tags.unwrap_or_default(),
+            example_ids: input.example_ids.unwrap_or_default(),
+            inference_params: input.inference_params.unwrap_or_default(),
+            create_time: now,
+            update_time: now,
+        });
+    }
+
+    data.models.extend(created.iter().cloned());
+    Ok(created)
+}
+
+pub fn update_models(data: &mut Data, models: Vec<UpdateModel>) -> ApiResult<Vec<Model>> {
+    let now = now_ms();
+    let mut updated = Vec::with_capacity(models.len());
+
+    for input in models {
+        let index = data
+            .models
+            .iter()
+            .position(|item| item.id == input.id)
+            .ok_or_else(|| ApiError::not_found(format!("模型不存在: {}", input.id)))?;
+        let mut next = data.models[index].clone();
+
+        if let Some(name) = input.name {
+            let name = require_text(&name, "模型名")?;
+            let duplicated = data
+                .models
+                .iter()
+                .enumerate()
+                .any(|(other, item)| other != index && item.name == name);
+            if duplicated {
+                return Err(ApiError::exists(format!("模型已存在: {name}")));
+            }
+            next.name = name;
+        }
+        if let Some(value) = input.tags {
+            next.tags = value;
+        }
+        if let Some(value) = input.example_ids {
+            next.example_ids = value;
+        }
+        if let Some(value) = input.inference_params {
+            next.inference_params = value;
+        }
+        next.update_time = now;
+
+        data.models[index] = next.clone();
+        updated.push(next);
+    }
+
+    Ok(updated)
+}
+
+pub fn delete_models(data: &mut Data, ids: &[String]) {
+    data.models.retain(|item| !ids.contains(&item.id));
+    for prompt in &mut data.prompts {
+        prompt.model_ids.retain(|id| !ids.contains(id));
+    }
 }
 
 pub fn create_tags(data: &mut Data, tags: Vec<String>) -> ApiResult<Vec<Tag>> {
@@ -237,6 +314,9 @@ pub fn delete_examples(data: &mut Data, ids: &[String]) {
     data.examples.retain(|item| !ids.contains(&item.id));
     for prompt in &mut data.prompts {
         prompt.example_ids.retain(|id| !ids.contains(id));
+    }
+    for model in &mut data.models {
+        model.example_ids.retain(|id| !ids.contains(id));
     }
     remove_images(data, &image_ids);
 }

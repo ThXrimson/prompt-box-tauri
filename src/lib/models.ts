@@ -8,7 +8,7 @@ export interface Prompt {
   source: string
   kind: PromptKind
   relatedTexts: string[]
-  baseModels: string[]
+  modelIds: string[]
   tagIds: string[]
   exampleIds: string[]
   rate: number
@@ -23,7 +23,7 @@ export interface NewPrompt {
   source?: string
   kind?: PromptKind
   relatedTexts?: string[]
-  baseModels?: string[]
+  modelIds?: string[]
   tagIds?: string[]
   exampleIds?: string[]
   rate?: number
@@ -37,10 +37,35 @@ export interface UpdatePrompt {
   source?: string
   kind?: PromptKind
   relatedTexts?: string[]
-  baseModels?: string[]
+  modelIds?: string[]
   tagIds?: string[]
   exampleIds?: string[]
   rate?: number
+}
+
+export interface Model {
+  id: string
+  name: string
+  tags: string[]
+  exampleIds: string[]
+  inferenceParams: string
+  createTime: number
+  updateTime: number
+}
+
+export interface NewModel {
+  name: string
+  tags?: string[]
+  exampleIds?: string[]
+  inferenceParams?: string
+}
+
+export interface UpdateModel {
+  id: string
+  name?: string
+  tags?: string[]
+  exampleIds?: string[]
+  inferenceParams?: string
 }
 
 export interface Tag {
@@ -123,6 +148,7 @@ export interface Snapshot {
   examples: Example[]
   images: Image[]
   workspaces: Workspace[]
+  models: Model[]
   dataDir: string
   dataDirOverride: string | null
   firstRun: boolean

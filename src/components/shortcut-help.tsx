@@ -16,6 +16,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: 'nav-prompt', keys: 'Ctrl+1', description: '提示词库', category: '导航' },
   { id: 'nav-workspace', keys: 'Ctrl+2', description: '工作区', category: '导航' },
   { id: 'nav-examples', keys: 'Ctrl+3', description: '示例', category: '导航' },
+  { id: 'nav-models', keys: 'Ctrl+4', description: '模型', category: '导航' },
   { id: 'global-search', keys: 'Ctrl+F', description: '搜索', category: '全局' },
   { id: 'shortcut-help', keys: 'Ctrl+/', description: '快捷键帮助', category: '全局' },
   { id: 'editor-undo', keys: 'Ctrl+Z', description: '撤回', category: '编辑器', when: '工作区页面' },

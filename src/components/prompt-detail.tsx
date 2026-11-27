@@ -1,25 +1,20 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { Copy, ExternalLink, Languages, Loader2, Plus, TriangleAlert } from 'lucide-react'
+import { Copy, ExternalLink, Languages, Loader2, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
-import { EmptyState } from '@/components/empty-state'
-import { ExampleView } from '@/components/example-view'
-import { ImageSourceDialog } from '@/components/image-source-dialog'
+import { ExampleManager } from '@/components/example-manager'
 import { MultiSelect } from '@/components/multi-select'
-import { Pagination } from '@/components/pagination'
 import { Rate } from '@/components/rate'
 import { Segmented } from '@/components/segmented'
 import { TagInput } from '@/components/tag-input'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { copyText } from '@/lib/clipboard'
 import { isCode } from '@/lib/errors'
-import { getImageUrl } from '@/lib/image-url'
 import { call } from '@/lib/invoke'
-import type { Example, Prompt, PromptKind } from '@/lib/models'
+import type { Prompt, PromptKind } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
 import { confirm } from '@/store/dialog'
@@ -30,7 +25,6 @@ const KIND_OPTIONS: { label: string; value: PromptKind }[] = [
   { label: '特殊', value: 'special' },
 ]
 
-const PAGE_SIZE = 10
 
 function isValidUrl(value: string): boolean {
   if (value.trim().length === 0) {
@@ -87,19 +81,14 @@ export function PromptDetail({ promptId, className }: { promptId: string; classN
 }
 
 function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: string }) {
-  const prompts = useDataStore((state) => state.prompts)
+  const models = useDataStore((state) => state.models)
   const tags = useDataStore((state) => state.tags)
-  const examples = useDataStore((state) => state.examples)
-  const images = useDataStore((state) => state.images)
 
   const [text, setText] = useState(prompt.text)
   const [translation, setTranslation] = useState(prompt.translation)
   const [description, setDescription] = useState(prompt.description)
   const [source, setSource] = useState(prompt.source)
   const [translating, setTranslating] = useState(false)
-  const [candidateOpen, setCandidateOpen] = useState(false)
-  const [candidatePage, setCandidatePage] = useState(1)
-  const [imageTarget, setImageTarget] = useState<Example | null>(null)
 
   useEffect(() => setText(prompt.text), [prompt.text])
   useEffect(() => setTranslation(prompt.translation), [prompt.translation])
@@ -111,36 +100,11 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     [tags],
   )
   const tagMap = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
-  const baseModelOptions = useMemo(() => {
-    const models = new Set<string>()
-    for (const item of prompts) {
-      for (const model of item.baseModels) {
-        models.add(model)
-      }
-    }
-    return [...models]
-      .sort((a, b) => a.localeCompare(b))
-      .map((model) => ({ value: model, label: model }))
-  }, [prompts])
-
-  const linkedExamples = useMemo(
-    () =>
-      prompt.exampleIds
-        .map((id) => examples.find((item) => item.id === id))
-        .filter((item): item is Example => item !== undefined),
-    [prompt.exampleIds, examples],
+  const modelOptions = useMemo(
+    () => models.map((model) => ({ value: model.id, label: model.name })),
+    [models],
   )
-
-  const candidates = useMemo(() => {
-    const linked = new Set(prompt.exampleIds)
-    return examples.filter((item) => !linked.has(item.id) && item.imageIds.length > 0)
-  }, [examples, prompt.exampleIds])
-
-  const pageCount = Math.max(1, Math.ceil(candidates.length / PAGE_SIZE))
-  const visibleCandidates = candidates.slice(
-    (candidatePage - 1) * PAGE_SIZE,
-    candidatePage * PAGE_SIZE,
-  )
+  const modelMap = useMemo(() => new Map(models.map((model) => [model.id, model])), [models])
 
   const update = async (patch: Record<string, unknown>) => {
     try {
@@ -231,16 +195,24 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     await update({ tagIds: ids })
   }
 
-  const changeBaseModels = async (models: string[]) => {
-    await update({ baseModels: models })
+  const changeModels = async (ids: string[]) => {
+    await update({ modelIds: ids })
   }
 
-  const addBaseModel = async (query: string) => {
-    const model = query.trim()
-    if (model.length === 0 || prompt.baseModels.includes(model)) {
+  const createModel = async (query: string) => {
+    const ok = await confirm({
+      title: `是否创建模型 ${query}？`,
+      confirmText: '创建',
+    })
+    if (!ok) {
       return
     }
-    await update({ baseModels: [...prompt.baseModels, model] })
+    try {
+      const model = await useDataStore.getState().model.create({ name: query })
+      await update({ modelIds: [...prompt.modelIds, model.id] })
+    } catch (error) {
+      toast.error(isCode(error, 'EXISTS') ? '模型已存在' : '创建模型失败')
+    }
   }
 
   const createTag = async (query: string) => {
@@ -259,39 +231,8 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     }
   }
 
-  const addExample = async () => {
-    try {
-      const example = await useDataStore.getState().example.create({})
-      await useDataStore.getState().prompt.update({
-        id: prompt.id,
-        exampleIds: [...prompt.exampleIds, example.id],
-      })
-      toast.success('添加示例成功')
-    } catch {
-      toast.error('添加示例失败')
-    }
-  }
-
-  const addImageExample = async () => {
-    try {
-      const example = await useDataStore.getState().example.create({})
-      await useDataStore.getState().prompt.update({
-        id: prompt.id,
-        exampleIds: [...prompt.exampleIds, example.id],
-      })
-      setImageTarget(example)
-    } catch {
-      toast.error('添加示例失败')
-    }
-  }
-
-  const linkExisting = async (exampleId: string) => {
-    const ok = await update({ exampleIds: [...prompt.exampleIds, exampleId] })
-    if (ok) {
-      toast.success('添加示例成功')
-      setCandidateOpen(false)
-    }
-  }
+  const attachExample = (exampleId: string) =>
+    update({ exampleIds: [...prompt.exampleIds, exampleId] })
 
   const sourceValid = isValidUrl(prompt.source)
 
@@ -364,13 +305,13 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
           <div className="space-y-1">
             <FieldLabel>适用模型</FieldLabel>
             <MultiSelect
-              options={baseModelOptions}
-              value={prompt.baseModels}
-              onChange={(models) => void changeBaseModels(models)}
+              options={modelOptions}
+              value={prompt.modelIds.filter((id) => modelMap.has(id))}
+              onChange={(ids) => void changeModels(ids)}
               placeholder="请选择或输入适用模型"
-              searchPlaceholder="搜索或输入模型…"
+              searchPlaceholder="搜索模型…"
               creatable
-              onCreate={(query) => void addBaseModel(query)}
+              onCreate={(query) => void createModel(query)}
               className="h-7 w-full"
             />
           </div>
@@ -437,108 +378,12 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
           />
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <FieldLabel>示例</FieldLabel>
-            <Button variant="outline" size="xs" onClick={() => void addExample()}>
-              <Plus />
-              添加示例
-            </Button>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => {
-                setCandidatePage(1)
-                setCandidateOpen(true)
-              }}
-            >
-              <Plus />
-              从已有示例添加
-            </Button>
-            <Button variant="outline" size="xs" onClick={() => void addImageExample()}>
-              <Plus />
-              添加示例图片
-            </Button>
-          </div>
-
-          {linkedExamples.length === 0 ? (
-            <EmptyState icon={Plus} title="暂无示例" description="点击上方按钮添加示例" />
-          ) : (
-            <div className="space-y-2">
-              {linkedExamples.map((example) => (
-                <ExampleView key={example.id} exampleId={example.id} promptId={prompt.id} />
-              ))}
-            </div>
-          )}
-        </div>
+        <ExampleManager
+          exampleIds={prompt.exampleIds}
+          promptId={prompt.id}
+          onAttach={attachExample}
+        />
       </div>
-
-      <Dialog open={candidateOpen} onOpenChange={setCandidateOpen}>
-        <DialogContent className="flex h-[80vh] max-w-[80vw] flex-col sm:max-w-[80vw]">
-          <DialogHeader>
-            <DialogTitle>从已有示例添加</DialogTitle>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border p-1">
-            {visibleCandidates.length === 0 ? (
-              <EmptyState icon={Plus} title="没有可添加的示例" description="示例需要包含图片" />
-            ) : (
-              <div className="grid grid-cols-4 gap-1">
-                {visibleCandidates.map((example) => {
-                  const image = images.find((item) => item.id === example.imageIds[0])
-                  return (
-                    <button
-                      key={example.id}
-                      type="button"
-                      onClick={() => void linkExisting(example.id)}
-                      className="overflow-hidden rounded-md border border-border transition-shadow hover:shadow-lg"
-                    >
-                      {image ? (
-                        <img
-                          src={getImageUrl(image.fileName)}
-                          alt=""
-                          loading="lazy"
-                          className="aspect-square w-full object-contain"
-                        />
-                      ) : (
-                        <div className="flex aspect-square items-center justify-center bg-secondary text-[11px] text-muted-foreground">
-                          无图片
-                        </div>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-          <div className="flex justify-center">
-            <Pagination page={candidatePage} pageCount={pageCount} onChange={setCandidatePage} />
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      <ImageSourceDialog
-        open={imageTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setImageTarget(null)
-          }
-        }}
-        onConfirm={async (image) => {
-          if (!imageTarget) {
-            return
-          }
-          const current = useDataStore
-            .getState()
-            .examples.find((item) => item.id === imageTarget.id)
-          if (!current) {
-            return
-          }
-          await useDataStore.getState().example.update({
-            id: current.id,
-            imageIds: [...current.imageIds, image.id],
-          })
-        }}
-      />
     </div>
   )
 }

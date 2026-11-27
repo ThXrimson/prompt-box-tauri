@@ -8,10 +8,12 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::models::{
-    ApiError, ApiResult, Example, Image, Prompt, Snapshot, Tag, Workspace,
+    ApiError, ApiResult, Example, Image, Model, Prompt, Snapshot, Tag, Workspace,
 };
 
-pub const COLLECTION_FILES: [&str; 5] = ["prompt", "tag", "example", "image", "workspace"];
+pub const COLLECTION_FILES: [&str; 6] = [
+    "prompt", "tag", "example", "image", "workspace", "model",
+];
 pub const UNCATEGORIZED: &str = "uncategorized";
 pub const DATA_DIR_ENV: &str = "PROMPT_BOX_DATA_DIR";
 
@@ -32,6 +34,7 @@ pub struct Data {
     pub examples: Vec<Example>,
     pub images: Vec<Image>,
     pub workspaces: Vec<Workspace>,
+    pub models: Vec<Model>,
     pub data_dir: PathBuf,
     pub first_run: bool,
 }
@@ -48,6 +51,7 @@ impl Data {
             examples: self.examples.clone(),
             images: self.images.clone(),
             workspaces: self.workspaces.clone(),
+            models: self.models.clone(),
             data_dir: display_path(&self.data_dir),
             data_dir_override: data_dir_override.map(display_path),
             first_run: self.first_run,
@@ -94,13 +98,14 @@ impl AppState {
         let mut data = load_data(&data_dir).map_err(|error| error.message)?;
         data.first_run = first_run;
         log::info!(
-            "data dir {} (prompts={}, tags={}, examples={}, images={}, workspaces={}, first_run={})",
+            "data dir {} (prompts={}, tags={}, examples={}, images={}, workspaces={}, models={}, first_run={})",
             display_path(&data.data_dir),
             data.prompts.len(),
             data.tags.len(),
             data.examples.len(),
             data.images.len(),
             data.workspaces.len(),
+            data.models.len(),
             first_run
         );
         let changed = run_consistency_cleanup(&mut data);
@@ -181,6 +186,7 @@ pub fn load_data(data_dir: &Path) -> ApiResult<Data> {
         examples: load_file(data_dir, "example")?,
         images: load_file(data_dir, "image")?,
         workspaces: load_file(data_dir, "workspace")?,
+        models: load_file(data_dir, "model")?,
         data_dir: data_dir.to_path_buf(),
         first_run: false,
     };
@@ -210,6 +216,7 @@ pub fn persist(data: &Data, names: &[&str]) -> ApiResult<()> {
             "example" => save_collection(&data.data_dir, "example", &data.examples)?,
             "image" => save_collection(&data.data_dir, "image", &data.images)?,
             "workspace" => save_collection(&data.data_dir, "workspace", &data.workspaces)?,
+            "model" => save_collection(&data.data_dir, "model", &data.models)?,
             other => log::error!("unknown collection {other}"),
         }
     }
@@ -219,21 +226,65 @@ pub fn persist(data: &Data, names: &[&str]) -> ApiResult<()> {
 pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
     let mut changed = Vec::new();
 
+    // Early builds stored the applicable models of a LoRA prompt as free-form
+    // strings. Turn each name into a real Model record and link its id, once.
+    let mut migrated_prompts = false;
+    let mut created_models = false;
+    for prompt in &mut data.prompts {
+        if prompt.base_models.is_empty() {
+            continue;
+        }
+        let names: Vec<String> = prompt.base_models.drain(..).collect();
+        migrated_prompts = true;
+        for raw in names {
+            let name = raw.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let model_id = match data.models.iter().position(|model| model.name == name) {
+                Some(index) => data.models[index].id.clone(),
+                None => {
+                    let now = now_ms();
+                    let model = Model {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        name: name.to_string(),
+                        tags: Vec::new(),
+                        example_ids: Vec::new(),
+                        inference_params: String::new(),
+                        create_time: now,
+                        update_time: now,
+                    };
+                    let id = model.id.clone();
+                    data.models.push(model);
+                    created_models = true;
+                    id
+                }
+            };
+            if !prompt.model_ids.contains(&model_id) {
+                prompt.model_ids.push(model_id);
+            }
+        }
+    }
+
     let mut tag_ids: Vec<&str> = data.tags.iter().map(|tag| tag.id.as_str()).collect();
     tag_ids.push(UNCATEGORIZED);
-    let example_ids: Vec<&str> = data.examples.iter().map(|item| item.id.as_str()).collect();
+    let example_ids: Vec<String> = data.examples.iter().map(|item| item.id.clone()).collect();
     let image_ids: Vec<&str> = data.images.iter().map(|item| item.id.as_str()).collect();
+    let model_ids: Vec<&str> = data.models.iter().map(|model| model.id.as_str()).collect();
 
-    let mut prompts_changed = false;
+    let mut prompts_changed = migrated_prompts;
     for prompt in &mut data.prompts {
-        let before = prompt.tag_ids.len() + prompt.example_ids.len();
+        let before = prompt.tag_ids.len() + prompt.example_ids.len() + prompt.model_ids.len();
         prompt
             .tag_ids
             .retain(|id| tag_ids.iter().any(|valid| valid == id));
         prompt
             .example_ids
             .retain(|id| example_ids.iter().any(|valid| valid == id));
-        if prompt.tag_ids.len() + prompt.example_ids.len() != before {
+        prompt
+            .model_ids
+            .retain(|id| model_ids.iter().any(|valid| valid == id));
+        if prompt.tag_ids.len() + prompt.example_ids.len() + prompt.model_ids.len() != before {
             prompts_changed = true;
         }
     }
@@ -269,6 +320,20 @@ pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
         changed.push("example");
     }
 
+    let mut models_changed = created_models;
+    for model in &mut data.models {
+        let before = model.example_ids.len();
+        model
+            .example_ids
+            .retain(|id| example_ids.iter().any(|valid| valid == id));
+        if model.example_ids.len() != before {
+            models_changed = true;
+        }
+    }
+    if models_changed {
+        changed.push("model");
+    }
+
     changed
 }
 
@@ -297,13 +362,14 @@ pub fn set_data_dir(state: &AppState, path: &str) -> ApiResult<Snapshot> {
     write_config(&state.config_path, &dir)?;
     data.first_run = false;
     log::info!(
-        "switched data dir to {} (prompts={}, tags={}, examples={}, images={}, workspaces={})",
+        "switched data dir to {} (prompts={}, tags={}, examples={}, images={}, workspaces={}, models={})",
         display_path(&data.data_dir),
         data.prompts.len(),
         data.tags.len(),
         data.examples.len(),
         data.images.len(),
-        data.workspaces.len()
+        data.workspaces.len(),
+        data.models.len()
     );
     let snapshot = data.snapshot(state.override_dir.as_deref());
     *state.lock() = data;
@@ -315,6 +381,10 @@ pub fn use_default_data_dir(state: &AppState) -> ApiResult<Snapshot> {
         .map_err(|error| ApiError::store(format!("创建默认数据目录失败: {error}")))?;
     write_config(&state.config_path, &state.default_data_dir)?;
     let mut data = load_data(&state.default_data_dir)?;
+    let changed = run_consistency_cleanup(&mut data);
+    if !changed.is_empty() {
+        persist(&data, &changed)?;
+    }
     data.first_run = false;
     log::info!(
         "reset data dir to {} (prompts={})",
@@ -329,7 +399,9 @@ pub fn use_default_data_dir(state: &AppState) -> ApiResult<Snapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{NewExample, NewPrompt, NewWorkspace, UpdatePrompt, UpdateTag};
+    use crate::models::{
+        NewExample, NewModel, NewPrompt, NewWorkspace, UpdateModel, UpdatePrompt, UpdateTag,
+    };
     use crate::service;
 
     fn temp_state() -> (tempfile::TempDir, Data) {
@@ -373,14 +445,126 @@ mod tests {
     }
 
     #[test]
+    fn migrates_legacy_base_models_to_model_entities() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let raw = r#"[{"id":"p1","text":"DownbulgeIllustV1","kind":"lora","baseModels":["illustrious"],"tagIds":[],"exampleIds":[],"rate":0,"createTime":1,"updateTime":1},{"id":"p2","text":"DownBulgeV2","kind":"lora","baseModels":["illustrious"],"tagIds":[],"exampleIds":[],"rate":0,"createTime":2,"updateTime":2}]"#;
+        std::fs::write(dir.path().join("prompt.json"), raw).expect("write prompt.json");
+
+        let mut data = load_data(dir.path()).expect("load legacy prompts");
+        let changed = run_consistency_cleanup(&mut data);
+
+        assert_eq!(data.models.len(), 1);
+        assert_eq!(data.models[0].name, "illustrious");
+        assert_eq!(changed, vec!["prompt", "model"]);
+        for prompt in &data.prompts {
+            assert_eq!(prompt.model_ids, vec![data.models[0].id.clone()]);
+            assert!(prompt.base_models.is_empty());
+        }
+
+        persist(&data, &["prompt", "model"]).expect("persist migration");
+        let reloaded = load_data(dir.path()).expect("reload");
+        assert_eq!(reloaded.models.len(), 1);
+        assert_eq!(reloaded.prompts[0].model_ids, vec![reloaded.models[0].id.clone()]);
+        assert_eq!(reloaded.prompts[1].model_ids, vec![reloaded.models[0].id.clone()]);
+        let saved = std::fs::read_to_string(dir.path().join("prompt.json")).expect("read back");
+        assert!(!saved.contains("baseModels"));
+        assert!(dir.path().join("model.json").is_file());
+    }
+
+    #[test]
+    fn duplicate_model_names_return_exists() {
+        let (_dir, mut data) = temp_state();
+        let first = service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "m".to_string(),
+                ..Default::default()
+            }],
+        )
+        .expect("first model")
+        .remove(0);
+        let error = service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "m".to_string(),
+                ..Default::default()
+            }],
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "EXISTS");
+
+        let second = service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "n".to_string(),
+                ..Default::default()
+            }],
+        )
+        .expect("second model")
+        .remove(0);
+        let error = service::update_models(
+            &mut data,
+            vec![UpdateModel {
+                id: second.id.clone(),
+                name: Some("m".to_string()),
+                ..Default::default()
+            }],
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "EXISTS");
+        assert_eq!(data.models.len(), 2);
+        assert_eq!(data.models[0].id, first.id);
+        assert_eq!(data.models[1].id, second.id);
+    }
+
+    #[test]
+    fn delete_model_clears_prompt_references() {
+        let (_dir, mut data) = temp_state();
+        let model = service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "m".to_string(),
+                ..Default::default()
+            }],
+        )
+        .expect("model")
+        .remove(0);
+        service::create_prompts(
+            &mut data,
+            vec![NewPrompt {
+                text: "p".to_string(),
+                model_ids: Some(vec![model.id.clone()]),
+                ..Default::default()
+            }],
+        )
+        .expect("prompt");
+
+        service::delete_models(&mut data, &[model.id.clone()]);
+
+        assert!(data.models.is_empty());
+        assert!(data.prompts[0].model_ids.is_empty());
+    }
+
+    #[test]
     fn roundtrip_persists_every_collection() {
         let (dir, mut data) = temp_state();
 
+        let model = service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "SDXL".to_string(),
+                tags: Some(vec!["SDXL".to_string()]),
+                inference_params: Some("Steps 30".to_string()),
+                ..Default::default()
+            }],
+        )
+        .expect("create model")
+        .remove(0);
         let prompt = service::create_prompts(
             &mut data,
             vec![NewPrompt {
                 text: "cat, solo".to_string(),
-                base_models: Some(vec!["SDXL".to_string(), "Flux.1".to_string()]),
+                model_ids: Some(vec![model.id.clone()]),
                 ..Default::default()
             }],
         )
@@ -412,14 +596,18 @@ mod tests {
 
         persist(
             &data,
-            &["prompt", "tag", "example", "image", "workspace"],
+            &["prompt", "tag", "example", "image", "workspace", "model"],
         )
         .expect("persist");
 
         let reloaded = load_data(dir.path()).expect("reload");
         assert_eq!(reloaded.prompts.len(), 1);
         assert_eq!(reloaded.prompts[0].id, prompt.id);
-        assert_eq!(reloaded.prompts[0].base_models, vec!["SDXL", "Flux.1"]);
+        assert_eq!(reloaded.prompts[0].model_ids, vec![model.id.clone()]);
+        assert_eq!(reloaded.models.len(), 1);
+        assert_eq!(reloaded.models[0].name, "SDXL");
+        assert_eq!(reloaded.models[0].tags, vec!["SDXL"]);
+        assert_eq!(reloaded.models[0].inference_params, "Steps 30");
         assert_eq!(reloaded.tags[0].id, tag.id);
         assert_eq!(reloaded.workspaces[0].id, workspace.id);
         assert_eq!(reloaded.examples[0].id, example.id);
@@ -535,11 +723,21 @@ mod tests {
             }],
         )
         .expect("prompt");
+        service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "m".to_string(),
+                example_ids: Some(vec![example.id.clone()]),
+                ..Default::default()
+            }],
+        )
+        .expect("model");
 
         service::delete_examples(&mut data, &[example.id.clone()]);
 
         assert!(data.examples.is_empty());
         assert!(data.prompts[0].example_ids.is_empty());
+        assert!(data.models[0].example_ids.is_empty());
         assert_eq!(data.images.len(), 1);
         assert_eq!(data.images[0].id, keep_image.id);
         assert!(images_dir.join("keep.png").is_file());
@@ -584,6 +782,7 @@ mod tests {
                     UNCATEGORIZED.to_string(),
                 ]),
                 example_ids: Some(vec!["ghost-example".to_string()]),
+                model_ids: Some(vec!["ghost-model".to_string()]),
                 ..Default::default()
             }],
         )
@@ -605,18 +804,29 @@ mod tests {
         )
         .expect("example")
         .remove(0);
+        service::create_models(
+            &mut data,
+            vec![NewModel {
+                name: "m".to_string(),
+                example_ids: Some(vec!["ghost-example".to_string()]),
+                ..Default::default()
+            }],
+        )
+        .expect("model");
 
         let changed = run_consistency_cleanup(&mut data);
 
-        assert_eq!(changed, vec!["prompt", "workspace", "example"]);
+        assert_eq!(changed, vec!["prompt", "workspace", "example", "model"]);
         assert_eq!(
             data.prompts[0].tag_ids,
             vec![tag.id.clone(), UNCATEGORIZED.to_string()]
         );
         assert!(data.prompts[0].example_ids.is_empty());
+        assert!(data.prompts[0].model_ids.is_empty());
         assert_eq!(data.workspaces[0].tag_ids, vec![UNCATEGORIZED.to_string()]);
         assert!(data.examples[0].image_ids.is_empty());
         assert_eq!(data.examples[0].id, example.id);
+        assert!(data.models[0].example_ids.is_empty());
     }
 
     #[test]

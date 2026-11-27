@@ -1,4 +1,4 @@
-import { Fingerprint, Images, Languages, LayoutGrid, Moon, Settings, Sun } from 'lucide-react'
+import { Boxes, Fingerprint, Images, Languages, LayoutGrid, Moon, Settings, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -36,6 +36,12 @@ const NAV_ITEMS: NavItem[] = [
     match: (pathname) => pathname === '/examples',
     label: '示例 (Ctrl+3)',
     icon: Images,
+  },
+  {
+    path: '/models',
+    match: (pathname) => pathname === '/models',
+    label: '模型 (Ctrl+4)',
+    icon: Boxes,
   },
 ]
 

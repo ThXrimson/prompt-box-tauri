@@ -1,9 +1,10 @@
-import { Search, Tags } from 'lucide-react'
+import { Boxes, Search, Tags } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
 import { Combobox } from '@/components/combobox'
+import { ModelBrowser } from '@/components/model-browser'
 import { MultiSelect } from '@/components/multi-select'
 import { Navigator } from '@/components/navigator'
 import { TagCollection } from '@/components/tag-collection'
@@ -34,6 +35,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
 
   const [selectedTagId, setSelectedTagId] = useState<string>(UNCATEGORIZED)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const [modelBrowserOpen, setModelBrowserOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameText, setRenameText] = useState('')
 
@@ -300,6 +302,11 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
           searchPlaceholder="搜索标签…"
         />
 
+        <Button variant="outline" size="sm" onClick={() => setModelBrowserOpen(true)}>
+          <Boxes />
+          模型
+        </Button>
+
         <MultiSelect
           className="w-56"
           options={tagOptions}
@@ -369,6 +376,8 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
           <TagEditor />
         </DialogContent>
       </Dialog>
+
+      <ModelBrowser open={modelBrowserOpen} onOpenChange={setModelBrowserOpen} />
 
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
         <DialogContent showCloseButton={false} className="sm:max-w-sm">
