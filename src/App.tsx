@@ -120,7 +120,7 @@ function AppRoot() {
       <DialogHost />
       <ShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
       <WelcomeDialog />
-      <Toaster position="bottom-right" theme={mode} />
+      <Toaster position="bottom-right" theme={mode} closeButton />
     </>
   )
 }
