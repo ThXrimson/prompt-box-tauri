@@ -344,6 +344,7 @@ fn delete_image_file(images_dir: &std::path::Path, file_name: &str) {
             log::warn!("failed to delete {}: {error}", path.display());
         }
     }
+    crate::thumbnail::remove_for(images_dir, file_name);
 }
 
 pub fn add_image_record(data: &mut Data, file_name: String) -> Image {

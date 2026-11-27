@@ -8,7 +8,7 @@ import { ImageSourceDialog } from '@/components/image-source-dialog'
 import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { getImageUrl } from '@/lib/image-url'
+import { getThumbnailUrl } from '@/lib/image-url'
 import type { Example } from '@/lib/models'
 import { useDataStore } from '@/store/data'
 
@@ -154,9 +154,10 @@ export function ExampleManager({
                     >
                       {image ? (
                         <img
-                          src={getImageUrl(image.fileName)}
+                          src={getThumbnailUrl(image.fileName, 480)}
                           alt=""
                           loading="lazy"
+                          decoding="async"
                           className="aspect-square w-full object-contain"
                         />
                       ) : (

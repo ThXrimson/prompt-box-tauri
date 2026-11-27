@@ -34,6 +34,7 @@ percent-encoding = "2.3.2"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 sha2 = "0.11.2"
 flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -53,4 +54,26 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.cpufeatures]
+opt-level = 3
+
+# PNG decode/encode is also painfully slow at opt-level 0.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.flate2]
+opt-level = 3
+
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.gif]
 opt-level = 3

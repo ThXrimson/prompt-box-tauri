@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/empty-state'
 import { ImageSourceDialog } from '@/components/image-source-dialog'
 import { Lightbox } from '@/components/lightbox'
 import { Button } from '@/components/ui/button'
-import { getImageUrl } from '@/lib/image-url'
+import { getImageUrl, getThumbnailUrl } from '@/lib/image-url'
 import type { Image as ImageModel } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
@@ -54,9 +54,10 @@ function SortableImage({
       )}
     >
       <img
-        src={getImageUrl(image.fileName)}
+        src={getThumbnailUrl(image.fileName, 640)}
         alt=""
         loading="lazy"
+        decoding="async"
         draggable={false}
         onClick={onPreview}
         className="size-full cursor-pointer object-cover"

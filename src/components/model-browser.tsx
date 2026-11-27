@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { copyText } from '@/lib/clipboard'
-import { getImageUrl } from '@/lib/image-url'
+import { getImageUrl, getThumbnailUrl } from '@/lib/image-url'
 import type { Example } from '@/lib/models'
 import { matchTextPlus } from '@/lib/pinyin'
 import { isValidUrl } from '@/lib/url'
@@ -253,9 +253,10 @@ export function ModelBrowser({
                           >
                             {image ? (
                               <img
-                                src={getImageUrl(image.fileName)}
+                                src={getThumbnailUrl(image.fileName, 480)}
                                 alt=""
                                 loading="lazy"
+                                decoding="async"
                                 className="aspect-square w-full object-cover"
                               />
                             ) : (

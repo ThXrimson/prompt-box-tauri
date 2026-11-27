@@ -11,7 +11,7 @@ import { Navigator } from '@/components/navigator'
 import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getImageUrl } from '@/lib/image-url'
+import { getThumbnailUrl } from '@/lib/image-url'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
 import { confirm } from '@/store/dialog'
@@ -223,9 +223,10 @@ export function ExampleList() {
                     <div className="relative aspect-4/3 overflow-hidden bg-secondary">
                       {image ? (
                         <img
-                          src={getImageUrl(image.fileName)}
+                          src={getThumbnailUrl(image.fileName, 480)}
                           alt=""
                           loading="lazy"
+                          decoding="async"
                           className="size-full object-cover"
                         />
                       ) : (

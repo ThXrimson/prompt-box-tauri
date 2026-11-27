@@ -35,6 +35,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - 选择结果记录在 `<app_config_dir>/config.json`：`{ "dataDir": "..." }`。
 - 环境变量 `PROMPT_BOX_DATA_DIR` 优先级最高，会覆盖界面中的选择。
 - 设置面板可随时切换目录或恢复默认目录（默认 `<app_data_dir>/data`）。
+- 示例/模型网格使用 `images/.thumbs/` 中的缩略图缓存；缩略图可随时删除，会自动重建。
 
 ## 快捷键
 

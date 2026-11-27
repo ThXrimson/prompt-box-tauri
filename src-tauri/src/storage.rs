@@ -741,6 +741,9 @@ mod tests {
     fn delete_image_removes_example_references() {
         let (_dir, mut data) = temp_state();
         std::fs::write(data.images_dir().join("a.png"), b"a").expect("write");
+        let thumb_dir = data.images_dir().join(".thumbs").join("a.png");
+        std::fs::create_dir_all(&thumb_dir).expect("thumb dir");
+        std::fs::write(thumb_dir.join("480.png"), b"thumb").expect("thumb file");
         let image = service::add_image_record(&mut data, "a.png".to_string());
         let example = service::create_examples(
             &mut data,
@@ -757,6 +760,7 @@ mod tests {
         assert!(data.images.is_empty());
         assert!(data.examples[0].image_ids.is_empty());
         assert_eq!(data.examples[0].id, example.id);
+        assert!(!thumb_dir.exists());
     }
 
     #[test]

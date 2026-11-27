@@ -23,6 +23,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | `src-tauri/src/models.rs` | 所有 serde 结构体，`rename_all = "camelCase"`；`PromptKind` 为 lowercase |
 | `src-tauri/src/storage.rs` | `AppState`/`Data`、数据目录解析、读写、一致性清理、**18 个单元测试** |
 | `src-tauri/src/service.rs` | 纯领域逻辑（增删改、重复校验、级联），只吃 `&mut Data`，无 Tauri 依赖 → 测试入口 |
+| `src-tauri/src/thumbnail.rs` | 图片列表缩略图生成与磁盘缓存（`images/.thumbs/`） |
 | `src-tauri/src/commands/` | 极薄的 `#[tauri::command]` 包装：取锁 → 调 service → `persist()` → 返回 |
 | `src-tauri/src/lib.rs` | builder、插件、`image://` 协议、`generate_handler!` 注册表 |
 | `src/lib/prompt-tag.ts` | 提示词脚本的解析 / 序列化契约（唯一真源，见下） |
@@ -45,6 +46,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 
 **存储**：数据目录内 `prompt.json` / `tag.json` / `example.json` / `image.json` / `workspace.json` / `model.json` +
 `images/`。逐集合读取（文件缺失 = 空数组），写入 `to_string_pretty` → `<file>.tmp` → `rename`（原子）。
+`images/.thumbs/<原文件名>/<宽度>.png` 是可删除的缩略图缓存。
 每次变更立即落盘，前端**没有**自动保存定时器。
 
 **目录解析优先级**：`PROMPT_BOX_DATA_DIR` 环境变量 > `<app_config_dir>/config.json` 的 `{ "dataDir": "..." }` >
@@ -78,7 +80,10 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
   `prompt.baseModels` 中的模型名并清空，之后不再序列化。
 - `"uncategorized"` 是虚拟标签（未分类），清理时永远视为合法，不要落库成真标签。
 - `workspace.positive/negative` 在 Rust 里是 `Vec<serde_json::Value>`：标签 schema 由前端拥有，旧数据必须原样往返。
-- 图片只接受 `infer` 判定为 `image/*` 的字节；文件名 `<uuid>.<ext>`；前端 URL 用 `convertFileSrc(name, 'image')`。
+- 图片只接受 `infer` 判定为 `image/*` 的字节；文件名 `<uuid>.<ext>`；原图 URL 用 `convertFileSrc(name, 'image')`。
+- 列表/卡片使用 `getThumbnailUrl(name, width)`（即 `image://...?w=`），Rust 端按需生成并缓存缩略图；
+  灯箱/Gallery 才加载原图。删除图片会同时删除 `.thumbs` 下对应缓存。
+- `image://` 响应带 `Cache-Control: private, max-age=31536000, immutable`；文件名不可变。
 - `image://` 处理器拒绝含 `/`、`\`、`..` 的路径。
 
 ## 前端约定

@@ -10,7 +10,7 @@ import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { copyText } from '@/lib/clipboard'
-import { getImageUrl } from '@/lib/image-url'
+import { getImageUrl, getThumbnailUrl } from '@/lib/image-url'
 import type { UpdatePrompt } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
@@ -58,14 +58,15 @@ export function ExampleView({
     }
   }, [example, navigate])
 
-  const coverUrl = useMemo(() => {
+  const cover = useMemo(() => {
     const firstId = example?.imageIds[0]
     if (!firstId) {
       return undefined
     }
-    const image = images.find((item) => item.id === firstId)
-    return image ? getImageUrl(image.fileName) : undefined
+    return images.find((item) => item.id === firstId)
   }, [example?.imageIds, images])
+  const coverUrl = cover ? getThumbnailUrl(cover.fileName, 320) : undefined
+  const fullCoverUrl = cover ? getImageUrl(cover.fileName) : undefined
 
   const linkedPromptIds = useMemo(
     () => prompts.filter((prompt) => prompt.exampleIds.includes(exampleId)).map((p) => p.id),
@@ -213,6 +214,8 @@ export function ExampleView({
           <img
             src={coverUrl}
             alt=""
+            loading="lazy"
+            decoding="async"
             draggable={false}
             onClick={() => setPreviewOpen(true)}
             onContextMenu={(event) => {
@@ -299,7 +302,7 @@ export function ExampleView({
       <Lightbox
         open={previewOpen}
         onOpenChange={setPreviewOpen}
-        srcs={coverUrl ? [coverUrl] : []}
+        srcs={fullCoverUrl ? [fullCoverUrl] : []}
         index={0}
       />
 

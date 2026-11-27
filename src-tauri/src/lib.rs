@@ -4,6 +4,7 @@ mod models;
 mod png_metadata;
 mod service;
 mod storage;
+mod thumbnail;
 
 use std::borrow::Cow;
 
@@ -37,6 +38,29 @@ fn empty_response(status: StatusCode) -> Response<Cow<'static, [u8]>> {
         .expect("static response")
 }
 
+const IMMUTABLE_CACHE: &str = "private, max-age=31536000, immutable";
+
+fn image_bytes(bytes: Vec<u8>, content_type: &str) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::CACHE_CONTROL, IMMUTABLE_CACHE)
+        .body(Cow::Owned(bytes))
+        .expect("image response")
+}
+
+fn requested_thumbnail_width(uri: &tauri::http::Uri) -> Option<u32> {
+    uri.query()?.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=')?;
+        if key == "w" {
+            value.parse::<u32>().ok()
+        } else {
+            None
+        }
+    })
+}
+
 fn image_response(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let raw = request.uri().path().trim_start_matches('/');
     let Ok(decoded) = percent_encoding::percent_decode_str(raw).decode_utf8() else {
@@ -51,19 +75,27 @@ fn image_response(app: &tauri::AppHandle, request: &tauri::http::Request<Vec<u8>
         return empty_response(StatusCode::BAD_REQUEST);
     }
 
-    let state = app.state::<AppState>();
-    let path = state.lock().images_dir().join(file_name);
-    let Ok(bytes) = std::fs::read(&path) else {
+    let images_dir = {
+        let state = app.state::<AppState>();
+        state.lock().images_dir()
+    };
+    let original_path = images_dir.join(file_name);
+    if !original_path.is_file() {
+        return empty_response(StatusCode::NOT_FOUND);
+    }
+
+    if let Some(width) = requested_thumbnail_width(request.uri()) {
+        if let Some(thumbnail) = thumbnail::get_or_create(&images_dir, file_name, width) {
+            if let Ok(bytes) = std::fs::read(&thumbnail) {
+                return image_bytes(bytes, "image/png");
+            }
+        }
+    }
+
+    let Ok(bytes) = std::fs::read(&original_path) else {
         return empty_response(StatusCode::NOT_FOUND);
     };
-
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, content_type_for(file_name))
-        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::CACHE_CONTROL, "no-cache")
-        .body(Cow::Owned(bytes))
-        .expect("image response")
+    image_bytes(bytes, content_type_for(file_name))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
