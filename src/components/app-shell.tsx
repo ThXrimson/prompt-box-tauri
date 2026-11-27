@@ -1,9 +1,10 @@
-import { Images, Languages, LayoutGrid, Moon, Settings, Sun } from 'lucide-react'
+import { Fingerprint, Images, Languages, LayoutGrid, Moon, Settings, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
+import { HashTool } from '@/components/hash-tool'
 import { SettingsDialog } from '@/components/settings-dialog'
 import { TitleBar } from '@/components/title-bar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -81,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mode = useThemeStore((state) => state.mode)
   const toggleTheme = useThemeStore((state) => state.toggle)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [hashOpen, setHashOpen] = useState(false)
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
@@ -97,6 +99,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           ))}
           <div className="mt-auto flex flex-col items-center gap-1">
+            <RailButton
+              label="文件哈希"
+              icon={Fingerprint}
+              onClick={() => setHashOpen(true)}
+            />
             <RailButton label="设置" icon={Settings} onClick={() => setSettingsOpen(true)} />
             <RailButton
               label={mode === 'dark' ? '切换到浅色' : '切换到深色'}
@@ -108,6 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="min-w-0 flex-1 overflow-hidden p-2">{children}</main>
       </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <HashTool open={hashOpen} onOpenChange={setHashOpen} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 mod commands;
+mod hash;
 mod models;
 mod service;
 mod storage;
@@ -93,6 +94,7 @@ pub fn run() {
             commands::other::get_snapshot,
             commands::other::set_data_dir,
             commands::other::use_default_data_dir,
+            commands::other::file_sha256,
             commands::other::translate_by_deeplx,
             commands::prompt::create_prompts,
             commands::prompt::update_prompts,

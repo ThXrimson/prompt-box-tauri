@@ -21,6 +21,14 @@ pub fn use_default_data_dir(state: State<'_, AppState>) -> ApiResult<Snapshot> {
 }
 
 #[tauri::command]
+pub async fn file_sha256(path: String) -> ApiResult<String> {
+    tauri::async_runtime::spawn_blocking(move || crate::hash::sha256_hex(std::path::Path::new(&path)))
+        .await
+        .map_err(|error| ApiError::store(format!("哈希计算失败: {error}")))?
+        .map_err(|message| ApiError::invalid_param(message))
+}
+
+#[tauri::command]
 pub async fn translate_by_deeplx(text: String) -> ApiResult<String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
