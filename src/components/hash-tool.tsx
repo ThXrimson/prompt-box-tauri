@@ -3,6 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { Copy, ExternalLink, Loader2, RotateCcw, Upload } from 'lucide-react'
+import { toast } from 'sonner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -64,6 +65,7 @@ export function HashTool({
   const [result, setResult] = useState<HashResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const jobRef = useRef<string | null>(null)
+  const url = result ? `${CIVITAI_SEARCH}${result.hash}` : ''
 
   const compute = useCallback(async (path: string) => {
     const previous = jobRef.current
@@ -125,6 +127,17 @@ export function HashTool({
     }
   }, [])
 
+  const openSearch = useCallback(async () => {
+    if (!url) {
+      return
+    }
+    try {
+      await openUrl(url)
+    } catch (caught) {
+      toast.error(`打开浏览器失败：${errorMessage(caught)}`)
+    }
+  }, [url])
+
   const selectFile = useCallback(async () => {
     const selected = await openDialog({ multiple: false })
     if (typeof selected === 'string') {
@@ -181,7 +194,6 @@ export function HashTool({
     progress && progress.total > 0
       ? Math.min(100, Math.round((progress.read / progress.total) * 100))
       : 0
-  const url = result ? `${CIVITAI_SEARCH}${result.hash}` : ''
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -244,7 +256,7 @@ export function HashTool({
             </div>
             <div className="font-mono text-sm tracking-wide">{result.hash}</div>
             <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" onClick={() => void openUrl(url)}>
+              <Button size="sm" onClick={() => void openSearch()}>
                 <ExternalLink />
                 在 Civitai 搜索
               </Button>

@@ -36,3 +36,20 @@ sha2 = "0.11.2"
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+# Debug builds compile dependencies at opt-level 0, which makes SHA-256 ~30x
+# slower. Optimize the hashing stack even in dev.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.digest]
+opt-level = 3
+
+[profile.dev.package.block-buffer]
+opt-level = 3
+
+[profile.dev.package.crypto-common]
+opt-level = 3
+
+[profile.dev.package.cpufeatures]
+opt-level = 3

@@ -360,7 +360,11 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
                 variant="ghost"
                 size="icon-xs"
                 aria-label="打开来源"
-                onClick={() => void openUrl(prompt.source)}
+                onClick={() => {
+                  void openUrl(prompt.source).catch(() => {
+                    toast.error('打开链接失败，请检查默认浏览器设置')
+                  })
+                }}
               >
                 <ExternalLink />
               </Button>
