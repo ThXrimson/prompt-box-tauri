@@ -33,6 +33,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | `src/store/theme.ts` · `store/dialog.ts` | 主题、Promise 化的 `confirm()` / `prompt()` |
 | `src/components/ui/` | shadcn 生成件（Base UI），**不要手改风格**，改令牌去 `src/index.css` |
 | `src/components/` | 业务组件（见下） |
+| `scripts/` | 一次性数据迁移脚本（不参与构建） |
 | `src/pages/` | 五个页面：`prompt-collection` / `workspace-list` / `workspace` / `example-list` / `model-list` |
 
 业务组件分工：`app-shell`（左导航栏）、`prompt-detail`（提示词全字段）、`tag-editor`、`tag-list`、
@@ -70,6 +71,9 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
   标签 → 清 `prompt.tagIds` / `workspace.tagIds`；提示词/模型/工作区无下游。
 - 模型库与 `prompt.baseModels` **完全独立**：提示词的「适用模型」是普通字符串数组，候选由前端从全部提示词在线汇总；
   模库的 `tags` 同理，从全部模型在线汇总，两者不共享集合。
+- `Model` 的 `source` 与提示词来源相同：保存文本，前端仅对 `http(s)` 链接提供打开按钮。
+- `scripts/migrate-model-prompts.mjs` 把指定提示词标签（默认「模型」）下的提示词迁移为模型记录；
+  默认预演，`--apply` 才写入并备份。运行前必须关闭应用。
 - 短命的 `prompt.modelIds`（曾把提示词链接到 Model 实体）在加载时由 `run_consistency_cleanup` 反向回填为
   `prompt.baseModels` 中的模型名并清空，之后不再序列化。
 - `"uncategorized"` 是虚拟标签（未分类），清理时永远视为合法，不要落库成真标签。

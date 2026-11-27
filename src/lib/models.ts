@@ -46,6 +46,7 @@ export interface UpdatePrompt {
 export interface Model {
   id: string
   name: string
+  source: string
   tags: string[]
   exampleIds: string[]
   inferenceParams: string
@@ -55,6 +56,7 @@ export interface Model {
 
 export interface NewModel {
   name: string
+  source?: string
   tags?: string[]
   exampleIds?: string[]
   inferenceParams?: string
@@ -63,6 +65,7 @@ export interface NewModel {
 export interface UpdateModel {
   id: string
   name?: string
+  source?: string
   tags?: string[]
   exampleIds?: string[]
   inferenceParams?: string

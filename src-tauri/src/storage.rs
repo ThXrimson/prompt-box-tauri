@@ -543,6 +543,7 @@ mod tests {
             &mut data,
             vec![NewModel {
                 name: "SDXL".to_string(),
+                source: Some("https://civitai.com/models/1".to_string()),
                 tags: Some(vec!["SDXL".to_string()]),
                 inference_params: Some("Steps 30".to_string()),
                 ..Default::default()
@@ -596,6 +597,7 @@ mod tests {
         assert_eq!(reloaded.prompts[0].base_models, vec!["SDXL", "Flux.1"]);
         assert_eq!(reloaded.models.len(), 1);
         assert_eq!(reloaded.models[0].name, "SDXL");
+        assert_eq!(reloaded.models[0].source, "https://civitai.com/models/1");
         assert_eq!(reloaded.models[0].tags, vec!["SDXL"]);
         assert_eq!(reloaded.models[0].inference_params, "Steps 30");
         assert_eq!(reloaded.tags[0].id, tag.id);

@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migrate:models": "node scripts/migrate-model-prompts.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

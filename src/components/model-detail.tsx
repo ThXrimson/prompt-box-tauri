@@ -1,5 +1,6 @@
-import { Copy, Loader2, Tags } from 'lucide-react'
+import { Copy, ExternalLink, Loader2, Tags, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { copyText } from '@/lib/clipboard'
 import { isCode } from '@/lib/errors'
+import { isValidUrl } from '@/lib/url'
 import { useDataStore } from '@/store/data'
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
@@ -39,11 +41,15 @@ function ModelDetailBody({ modelId, className }: { modelId: string; className?: 
   const model = useDataStore((state) => state.models.find((item) => item.id === modelId))
   const models = useDataStore((state) => state.models)
   const [name, setName] = useState(model?.name ?? '')
+  const [source, setSource] = useState(model?.source ?? '')
   const [params, setParams] = useState(model?.inferenceParams ?? '')
 
   useEffect(() => {
     setName(model?.name ?? '')
   }, [model?.name])
+  useEffect(() => {
+    setSource(model?.source ?? '')
+  }, [model?.source])
   useEffect(() => {
     setParams(model?.inferenceParams ?? '')
   }, [model?.inferenceParams])
@@ -100,6 +106,17 @@ function ModelDetailBody({ modelId, className }: { modelId: string; className?: 
     }
   }
 
+  const commitSource = async () => {
+    const next = source.trim()
+    if (next === model.source) {
+      setSource(model.source)
+      return
+    }
+    if (!(await update({ source: next }))) {
+      setSource(model.source)
+    }
+  }
+
   const commitParams = async () => {
     if (params === model.inferenceParams) {
       return
@@ -135,6 +152,53 @@ function ModelDetailBody({ modelId, className }: { modelId: string; className?: 
             onBlur={() => void commitName()}
             className="h-7 text-xs"
           />
+        </div>
+
+        <div className="space-y-1">
+          <div className="flex items-center gap-1">
+            <FieldLabel>来源</FieldLabel>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="复制来源"
+              onClick={() => {
+                if (model.source.trim().length === 0) {
+                  toast.warning('没有可复制的文本')
+                  return
+                }
+                void copyText(model.source)
+              }}
+            >
+              <Copy />
+            </Button>
+            {isValidUrl(model.source) ? (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label="打开来源"
+                onClick={() => {
+                  void openUrl(model.source).catch(() => {
+                    toast.error('打开链接失败，请检查默认浏览器设置')
+                  })
+                }}
+              >
+                <ExternalLink />
+              </Button>
+            ) : null}
+          </div>
+          <div className="relative">
+            <Input
+              value={source}
+              spellCheck={false}
+              placeholder="请输入来源链接"
+              onChange={(event) => setSource(event.target.value)}
+              onBlur={() => void commitSource()}
+              className="h-7 pr-7 text-xs"
+            />
+            {model.source.length > 0 && !isValidUrl(model.source) ? (
+              <TriangleAlert className="absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-destructive" />
+            ) : null}
+          </div>
         </div>
 
         <div className="space-y-1">

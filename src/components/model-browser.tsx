@@ -1,4 +1,5 @@
-import { Boxes, Copy, Search } from 'lucide-react'
+import { openUrl } from '@tauri-apps/plugin-opener'
+import { Boxes, Copy, ExternalLink, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -18,6 +19,7 @@ import { copyText } from '@/lib/clipboard'
 import { getImageUrl } from '@/lib/image-url'
 import type { Example } from '@/lib/models'
 import { matchTextPlus } from '@/lib/pinyin'
+import { isValidUrl } from '@/lib/url'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
 
@@ -153,6 +155,45 @@ export function ModelBrowser({
                     <Copy />
                   </Button>
                 </div>
+
+                {selected.source ? (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium tracking-wide text-muted-foreground">
+                      来源
+                    </div>
+                    <div className="flex min-w-0 items-center gap-1">
+                      {isValidUrl(selected.source) ? (
+                        <button
+                          type="button"
+                          title={selected.source}
+                          onClick={() => {
+                            void openUrl(selected.source).catch(() => {
+                              toast.error('打开链接失败，请检查默认浏览器设置')
+                            })
+                          }}
+                          className="min-w-0 truncate font-mono text-[11px] text-primary hover:underline"
+                        >
+                          {selected.source}
+                        </button>
+                      ) : (
+                        <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+                          {selected.source}
+                        </span>
+                      )}
+                      {isValidUrl(selected.source) ? (
+                        <ExternalLink className="size-3 shrink-0 text-muted-foreground" />
+                      ) : null}
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label="复制来源"
+                        onClick={() => copy(selected.source, '没有可复制的文本')}
+                      >
+                        <Copy />
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
 
                 <div className="space-y-1">
                   <div className="text-[11px] font-medium tracking-wide text-muted-foreground">

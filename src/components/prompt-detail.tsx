@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { copyText } from '@/lib/clipboard'
 import { isCode } from '@/lib/errors'
 import { call } from '@/lib/invoke'
+import { isValidUrl } from '@/lib/url'
 import type { Prompt, PromptKind } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
@@ -25,18 +26,6 @@ const KIND_OPTIONS: { label: string; value: PromptKind }[] = [
   { label: '特殊', value: 'special' },
 ]
 
-
-function isValidUrl(value: string): boolean {
-  if (value.trim().length === 0) {
-    return false
-  }
-  try {
-    const parsed = new URL(value)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    return false
-  }
-}
 
 function CopyButton({ value, label = '复制' }: { value: string; label?: string }) {
   return (

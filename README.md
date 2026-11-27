@@ -1,6 +1,6 @@
 # Prompt Box
 
-AI 提示词管理桌面应用：提示词库、标签、示例图片、工作区组合编辑。
+AI 提示词管理桌面应用：提示词库、模型库、标签、示例图片、工作区组合编辑。
 
 Tauri 2 (Rust) + React 19 + TypeScript + shadcn/ui (Base UI) + Tailwind v4。
 
@@ -29,7 +29,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## 数据目录
 
 应用直接读写所选目录中的 `prompt.json` / `tag.json` / `example.json` / `image.json` /
-`workspace.json` 与 `images/`，不做复制。
+`workspace.json` / `model.json` 与 `images/`，不做复制。
 
 - 首次启动会提示选择旧版 prompt-box 的 `data` 目录，或使用空库。
 - 选择结果记录在 `<app_config_dir>/config.json`：`{ "dataDir": "..." }`。
@@ -40,10 +40,26 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 | 快捷键 | 功能 |
 | --- | --- |
-| Ctrl+1 / Ctrl+2 / Ctrl+3 | 提示词库 / 工作区 / 示例 |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+4 | 提示词库 / 工作区 / 示例 / 模型 |
 | Ctrl+F | 聚焦当前页面搜索框 |
 | Ctrl+/ | 快捷键帮助 |
 | Ctrl+Z / Ctrl+Y | 工作区编辑器撤回 / 重做 |
 
 工作区编辑器中的标签支持单击（编辑 / 折叠组）、双击（切换禁用）、右键（复制）、
 中键（删除）、悬停（操作菜单）。
+
+## 迁移「模型」标签下的提示词
+
+旧数据中归档在提示词标签「模型」下的提示词可以一次性迁移成模型库记录（模型名、来源、
+示例、其它标签），推荐推理参数留空。
+
+```bash
+# 先关闭 Prompt Box（应用会把数据目录整体保存在内存中）
+npm run migrate:models                 # 预演，不写入
+npm run migrate:models -- --apply      # 写入 model.json，并备份原文件
+npm run migrate:models -- --apply --delete-prompts  # 迁移后删除这些提示词
+```
+
+默认读取 `PROMPT_BOX_DATA_DIR` 或应用 `config.json` 中的数据目录；也可用 `--data <目录>`
+指定，用 `--tag <名称>` 换入口标签。同名模型默认跳过，`--update-existing` 可补全空来源、
+合并标签与示例。标签「模型」本身不会删除，可在标签管理中清理。

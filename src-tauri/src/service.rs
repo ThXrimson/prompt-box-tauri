@@ -124,6 +124,7 @@ pub fn create_models(data: &mut Data, models: Vec<NewModel>) -> ApiResult<Vec<Mo
         created.push(Model {
             id: uuid::Uuid::new_v4().to_string(),
             name,
+            source: input.source.unwrap_or_default(),
             tags: input.tags.unwrap_or_default(),
             example_ids: input.example_ids.unwrap_or_default(),
             inference_params: input.inference_params.unwrap_or_default(),
@@ -159,6 +160,9 @@ pub fn update_models(data: &mut Data, models: Vec<UpdateModel>) -> ApiResult<Vec
                 return Err(ApiError::exists(format!("模型已存在: {name}")));
             }
             next.name = name;
+        }
+        if let Some(value) = input.source {
+            next.source = value;
         }
         if let Some(value) = input.tags {
             next.tags = value;

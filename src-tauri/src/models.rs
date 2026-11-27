@@ -78,6 +78,8 @@ pub struct Model {
     pub id: String,
     pub name: String,
     #[serde(default)]
+    pub source: String,
+    #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
     pub example_ids: Vec<String>,
@@ -91,6 +93,7 @@ pub struct Model {
 #[serde(rename_all = "camelCase", default)]
 pub struct NewModel {
     pub name: String,
+    pub source: Option<String>,
     pub tags: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub inference_params: Option<String>,
@@ -101,6 +104,7 @@ pub struct NewModel {
 pub struct UpdateModel {
     pub id: String,
     pub name: Option<String>,
+    pub source: Option<String>,
     pub tags: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub inference_params: Option<String>,
