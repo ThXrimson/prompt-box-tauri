@@ -596,6 +596,7 @@ mod tests {
         assert_eq!(reloaded.prompts[0].id, prompt.id);
         assert_eq!(reloaded.prompts[0].base_models, vec!["SDXL", "Flux.1"]);
         assert_eq!(reloaded.models.len(), 1);
+        assert_eq!(reloaded.models[0].id, model.id);
         assert_eq!(reloaded.models[0].name, "SDXL");
         assert_eq!(reloaded.models[0].source, "https://civitai.com/models/1");
         assert_eq!(reloaded.models[0].tags, vec!["SDXL"]);

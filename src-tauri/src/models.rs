@@ -226,6 +226,23 @@ pub struct Snapshot {
     pub first_run: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PngTextChunk {
+    pub keyword: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PngMetadata {
+    pub file_name: String,
+    pub file_size: u64,
+    pub width: u32,
+    pub height: u32,
+    pub text_chunks: Vec<PngTextChunk>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ApiError {
     pub code: &'static str,

@@ -120,6 +120,19 @@ export interface UpdateImage {
   fileName?: string
 }
 
+export interface PngTextChunk {
+  keyword: string
+  text: string
+}
+
+export interface PngMetadata {
+  fileName: string
+  fileSize: number
+  width: number
+  height: number
+  textChunks: PngTextChunk[]
+}
+
 export interface Workspace {
   id: string
   name: string

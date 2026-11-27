@@ -1,6 +1,7 @@
 mod commands;
 mod hash;
 mod models;
+mod png_metadata;
 mod service;
 mod storage;
 
@@ -98,6 +99,7 @@ pub fn run() {
             commands::other::file_sha256,
             commands::other::hash_cancel,
             commands::other::translate_by_deeplx,
+            commands::metadata::read_png_metadata,
             commands::prompt::create_prompts,
             commands::prompt::update_prompts,
             commands::prompt::delete_prompts,
