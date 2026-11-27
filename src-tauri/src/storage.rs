@@ -358,12 +358,34 @@ mod tests {
     }
 
     #[test]
+    fn old_prompt_without_base_models_loads_as_empty() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let raw = r#"[{"id":"p1","text":"a","translation":"","description":"","source":"","kind":"lora","relatedTexts":[],"tagIds":[],"exampleIds":[],"rate":0,"createTime":1,"updateTime":1}]"#;
+        std::fs::write(dir.path().join("prompt.json"), raw).expect("write prompt.json");
+
+        let data = load_data(dir.path()).expect("load old prompt");
+        assert_eq!(data.prompts.len(), 1);
+        assert!(data.prompts[0].base_models.is_empty());
+
+        persist(&data, &["prompt"]).expect("persist");
+        let reloaded = load_data(dir.path()).expect("reload");
+        assert!(reloaded.prompts[0].base_models.is_empty());
+    }
+
+    #[test]
     fn roundtrip_persists_every_collection() {
         let (dir, mut data) = temp_state();
 
-        let prompt = service::create_prompts(&mut data, vec![prompt_with("cat, solo")])
-            .expect("create prompt")
-            .remove(0);
+        let prompt = service::create_prompts(
+            &mut data,
+            vec![NewPrompt {
+                text: "cat, solo".to_string(),
+                base_models: Some(vec!["SDXL".to_string(), "Flux.1".to_string()]),
+                ..Default::default()
+            }],
+        )
+        .expect("create prompt")
+        .remove(0);
         let tag = service::create_tags(&mut data, vec!["风格".to_string()])
             .expect("create tag")
             .remove(0);
@@ -397,6 +419,7 @@ mod tests {
         let reloaded = load_data(dir.path()).expect("reload");
         assert_eq!(reloaded.prompts.len(), 1);
         assert_eq!(reloaded.prompts[0].id, prompt.id);
+        assert_eq!(reloaded.prompts[0].base_models, vec!["SDXL", "Flux.1"]);
         assert_eq!(reloaded.tags[0].id, tag.id);
         assert_eq!(reloaded.workspaces[0].id, workspace.id);
         assert_eq!(reloaded.examples[0].id, example.id);

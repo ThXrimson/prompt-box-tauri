@@ -26,6 +26,8 @@ pub struct Prompt {
     #[serde(default)]
     pub related_texts: Vec<String>,
     #[serde(default)]
+    pub base_models: Vec<String>,
+    #[serde(default)]
     pub tag_ids: Vec<String>,
     #[serde(default)]
     pub example_ids: Vec<String>,
@@ -44,6 +46,7 @@ pub struct NewPrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
+    pub base_models: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,
@@ -59,6 +62,7 @@ pub struct UpdatePrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
+    pub base_models: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,

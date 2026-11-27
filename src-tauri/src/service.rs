@@ -31,6 +31,7 @@ pub fn create_prompts(data: &mut Data, prompts: Vec<NewPrompt>) -> ApiResult<Vec
             source: input.source.unwrap_or_default(),
             kind: input.kind.unwrap_or_default(),
             related_texts: input.related_texts.unwrap_or_default(),
+            base_models: input.base_models.unwrap_or_default(),
             tag_ids: input.tag_ids.unwrap_or_default(),
             example_ids: input.example_ids.unwrap_or_default(),
             rate: input.rate.unwrap_or(0),
@@ -81,6 +82,9 @@ pub fn update_prompts(data: &mut Data, prompts: Vec<UpdatePrompt>) -> ApiResult<
         }
         if let Some(value) = input.related_texts {
             next.related_texts = value;
+        }
+        if let Some(value) = input.base_models {
+            next.base_models = value;
         }
         if let Some(value) = input.tag_ids {
             next.tag_ids = value;

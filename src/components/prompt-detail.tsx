@@ -87,6 +87,7 @@ export function PromptDetail({ promptId, className }: { promptId: string; classN
 }
 
 function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: string }) {
+  const prompts = useDataStore((state) => state.prompts)
   const tags = useDataStore((state) => state.tags)
   const examples = useDataStore((state) => state.examples)
   const images = useDataStore((state) => state.images)
@@ -110,6 +111,17 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     [tags],
   )
   const tagMap = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
+  const baseModelOptions = useMemo(() => {
+    const models = new Set<string>()
+    for (const item of prompts) {
+      for (const model of item.baseModels) {
+        models.add(model)
+      }
+    }
+    return [...models]
+      .sort((a, b) => a.localeCompare(b))
+      .map((model) => ({ value: model, label: model }))
+  }, [prompts])
 
   const linkedExamples = useMemo(
     () =>
@@ -217,6 +229,18 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
 
   const changeTags = async (ids: string[]) => {
     await update({ tagIds: ids })
+  }
+
+  const changeBaseModels = async (models: string[]) => {
+    await update({ baseModels: models })
+  }
+
+  const addBaseModel = async (query: string) => {
+    const model = query.trim()
+    if (model.length === 0 || prompt.baseModels.includes(model)) {
+      return
+    }
+    await update({ baseModels: [...prompt.baseModels, model] })
   }
 
   const createTag = async (query: string) => {
@@ -335,6 +359,22 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
             className="h-7 w-full"
           />
         </div>
+
+        {prompt.kind === 'lora' ? (
+          <div className="space-y-1">
+            <FieldLabel>适用模型</FieldLabel>
+            <MultiSelect
+              options={baseModelOptions}
+              value={prompt.baseModels}
+              onChange={(models) => void changeBaseModels(models)}
+              placeholder="请选择或输入适用模型"
+              searchPlaceholder="搜索或输入模型…"
+              creatable
+              onCreate={(query) => void addBaseModel(query)}
+              className="h-7 w-full"
+            />
+          </div>
+        ) : null}
 
         <div className="space-y-1">
           <div className="flex items-center gap-1">
