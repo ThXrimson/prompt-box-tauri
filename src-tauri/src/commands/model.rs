@@ -30,6 +30,6 @@ pub fn update_models(
 pub fn delete_models(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult<Snapshot> {
     let mut data = state.lock();
     service::delete_models(&mut data, &ids);
-    persist(&data, &["model", "prompt"])?;
+    persist(&data, &["model"])?;
     Ok(data.snapshot(state.override_dir.as_deref()))
 }

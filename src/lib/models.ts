@@ -8,7 +8,7 @@ export interface Prompt {
   source: string
   kind: PromptKind
   relatedTexts: string[]
-  modelIds: string[]
+  baseModels: string[]
   tagIds: string[]
   exampleIds: string[]
   rate: number
@@ -23,7 +23,7 @@ export interface NewPrompt {
   source?: string
   kind?: PromptKind
   relatedTexts?: string[]
-  modelIds?: string[]
+  baseModels?: string[]
   tagIds?: string[]
   exampleIds?: string[]
   rate?: number
@@ -37,7 +37,7 @@ export interface UpdatePrompt {
   source?: string
   kind?: PromptKind
   relatedTexts?: string[]
-  modelIds?: string[]
+  baseModels?: string[]
   tagIds?: string[]
   exampleIds?: string[]
   rate?: number

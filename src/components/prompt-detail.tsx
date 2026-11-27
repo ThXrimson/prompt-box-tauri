@@ -81,7 +81,7 @@ export function PromptDetail({ promptId, className }: { promptId: string; classN
 }
 
 function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: string }) {
-  const models = useDataStore((state) => state.models)
+  const prompts = useDataStore((state) => state.prompts)
   const tags = useDataStore((state) => state.tags)
 
   const [text, setText] = useState(prompt.text)
@@ -100,11 +100,17 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     [tags],
   )
   const tagMap = useMemo(() => new Map(tags.map((tag) => [tag.id, tag])), [tags])
-  const modelOptions = useMemo(
-    () => models.map((model) => ({ value: model.id, label: model.name })),
-    [models],
-  )
-  const modelMap = useMemo(() => new Map(models.map((model) => [model.id, model])), [models])
+  const baseModelOptions = useMemo(() => {
+    const names = new Set<string>()
+    for (const item of prompts) {
+      for (const name of item.baseModels) {
+        names.add(name)
+      }
+    }
+    return [...names]
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({ value: name, label: name }))
+  }, [prompts])
 
   const update = async (patch: Record<string, unknown>) => {
     try {
@@ -195,24 +201,16 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
     await update({ tagIds: ids })
   }
 
-  const changeModels = async (ids: string[]) => {
-    await update({ modelIds: ids })
+  const changeBaseModels = async (models: string[]) => {
+    await update({ baseModels: models })
   }
 
-  const createModel = async (query: string) => {
-    const ok = await confirm({
-      title: `是否创建模型 ${query}？`,
-      confirmText: '创建',
-    })
-    if (!ok) {
+  const addBaseModel = async (query: string) => {
+    const model = query.trim()
+    if (model.length === 0 || prompt.baseModels.includes(model)) {
       return
     }
-    try {
-      const model = await useDataStore.getState().model.create({ name: query })
-      await update({ modelIds: [...prompt.modelIds, model.id] })
-    } catch (error) {
-      toast.error(isCode(error, 'EXISTS') ? '模型已存在' : '创建模型失败')
-    }
+    await update({ baseModels: [...prompt.baseModels, model] })
   }
 
   const createTag = async (query: string) => {
@@ -305,13 +303,13 @@ function PromptDetailBody({ prompt, className }: { prompt: Prompt; className?: s
           <div className="space-y-1">
             <FieldLabel>适用模型</FieldLabel>
             <MultiSelect
-              options={modelOptions}
-              value={prompt.modelIds.filter((id) => modelMap.has(id))}
-              onChange={(ids) => void changeModels(ids)}
+              options={baseModelOptions}
+              value={prompt.baseModels}
+              onChange={(models) => void changeBaseModels(models)}
               placeholder="请选择或输入适用模型"
-              searchPlaceholder="搜索模型…"
+              searchPlaceholder="搜索或输入模型…"
               creatable
-              onCreate={(query) => void createModel(query)}
+              onCreate={(query) => void addBaseModel(query)}
               className="h-7 w-full"
             />
           </div>

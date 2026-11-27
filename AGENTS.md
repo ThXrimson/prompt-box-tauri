@@ -67,10 +67,11 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 **不变式**
 - 提示词 `text` 全局唯一、标签 `text` 全局唯一、模型 `name` 全局唯一；冲突返回 `EXISTS` 且**不做任何修改**。
 - 级联删除：示例 → 清 `prompt.exampleIds` / `model.exampleIds` + 删其图片记录与文件；图片 → 清 `example.imageIds` + 删文件；
-  标签 → 清 `prompt.tagIds` / `workspace.tagIds`；模型 → 清 `prompt.modelIds`；提示词/工作区无下游。
-- 模型的 `tags` 是普通字符串数组，与提示词标签实体无关；候选项由前端从全部模型在线汇总，不落独立集合。
-- 旧版 `prompt.baseModels`（Lora 适用模型的早期字符串实现）在加载时由 `run_consistency_cleanup` 迁移为
-  `Model` 实体并写入 `prompt.modelIds`，之后不再序列化。
+  标签 → 清 `prompt.tagIds` / `workspace.tagIds`；提示词/模型/工作区无下游。
+- 模型库与 `prompt.baseModels` **完全独立**：提示词的「适用模型」是普通字符串数组，候选由前端从全部提示词在线汇总；
+  模库的 `tags` 同理，从全部模型在线汇总，两者不共享集合。
+- 短命的 `prompt.modelIds`（曾把提示词链接到 Model 实体）在加载时由 `run_consistency_cleanup` 反向回填为
+  `prompt.baseModels` 中的模型名并清空，之后不再序列化。
 - `"uncategorized"` 是虚拟标签（未分类），清理时永远视为合法，不要落库成真标签。
 - `workspace.positive/negative` 在 Rust 里是 `Vec<serde_json::Value>`：标签 schema 由前端拥有，旧数据必须原样往返。
 - 图片只接受 `infer` 判定为 `image/*` 的字节；文件名 `<uuid>.<ext>`；前端 URL 用 `convertFileSrc(name, 'image')`。

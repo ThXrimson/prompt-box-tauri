@@ -226,42 +226,34 @@ pub fn persist(data: &Data, names: &[&str]) -> ApiResult<()> {
 pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
     let mut changed = Vec::new();
 
-    // Early builds stored the applicable models of a LoRA prompt as free-form
-    // strings. Turn each name into a real Model record and link its id, once.
+    // The model library and `prompt.baseModels` are independent. A short-lived
+    // version linked prompts to Model ids; restore those names as plain strings
+    // so the prompt field keeps working without the library.
+    let model_names: Vec<(String, String)> = data
+        .models
+        .iter()
+        .map(|model| (model.id.clone(), model.name.clone()))
+        .collect();
     let mut migrated_prompts = false;
-    let mut created_models = false;
     for prompt in &mut data.prompts {
-        if prompt.base_models.is_empty() {
+        if prompt.model_ids.is_empty() {
             continue;
         }
-        let names: Vec<String> = prompt.base_models.drain(..).collect();
         migrated_prompts = true;
+        let names: Vec<String> = prompt
+            .model_ids
+            .drain(..)
+            .filter_map(|id| {
+                model_names
+                    .iter()
+                    .find(|(model_id, _)| model_id == &id)
+                    .map(|(_, name)| name.clone())
+            })
+            .collect();
         for raw in names {
             let name = raw.trim();
-            if name.is_empty() {
-                continue;
-            }
-            let model_id = match data.models.iter().position(|model| model.name == name) {
-                Some(index) => data.models[index].id.clone(),
-                None => {
-                    let now = now_ms();
-                    let model = Model {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        name: name.to_string(),
-                        tags: Vec::new(),
-                        example_ids: Vec::new(),
-                        inference_params: String::new(),
-                        create_time: now,
-                        update_time: now,
-                    };
-                    let id = model.id.clone();
-                    data.models.push(model);
-                    created_models = true;
-                    id
-                }
-            };
-            if !prompt.model_ids.contains(&model_id) {
-                prompt.model_ids.push(model_id);
+            if !name.is_empty() && !prompt.base_models.iter().any(|existing| existing == name) {
+                prompt.base_models.push(name.to_string());
             }
         }
     }
@@ -270,21 +262,17 @@ pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
     tag_ids.push(UNCATEGORIZED);
     let example_ids: Vec<String> = data.examples.iter().map(|item| item.id.clone()).collect();
     let image_ids: Vec<&str> = data.images.iter().map(|item| item.id.as_str()).collect();
-    let model_ids: Vec<&str> = data.models.iter().map(|model| model.id.as_str()).collect();
 
     let mut prompts_changed = migrated_prompts;
     for prompt in &mut data.prompts {
-        let before = prompt.tag_ids.len() + prompt.example_ids.len() + prompt.model_ids.len();
+        let before = prompt.tag_ids.len() + prompt.example_ids.len();
         prompt
             .tag_ids
             .retain(|id| tag_ids.iter().any(|valid| valid == id));
         prompt
             .example_ids
             .retain(|id| example_ids.iter().any(|valid| valid == id));
-        prompt
-            .model_ids
-            .retain(|id| model_ids.iter().any(|valid| valid == id));
-        if prompt.tag_ids.len() + prompt.example_ids.len() + prompt.model_ids.len() != before {
+        if prompt.tag_ids.len() + prompt.example_ids.len() != before {
             prompts_changed = true;
         }
     }
@@ -320,7 +308,7 @@ pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
         changed.push("example");
     }
 
-    let mut models_changed = created_models;
+    let mut models_changed = false;
     for model in &mut data.models {
         let before = model.example_ids.len();
         model
@@ -438,6 +426,7 @@ mod tests {
         let data = load_data(dir.path()).expect("load old prompt");
         assert_eq!(data.prompts.len(), 1);
         assert!(data.prompts[0].base_models.is_empty());
+        assert!(data.prompts[0].model_ids.is_empty());
 
         persist(&data, &["prompt"]).expect("persist");
         let reloaded = load_data(dir.path()).expect("reload");
@@ -445,30 +434,31 @@ mod tests {
     }
 
     #[test]
-    fn migrates_legacy_base_models_to_model_entities() {
+    fn converts_legacy_prompt_model_ids_back_to_base_models() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let raw = r#"[{"id":"p1","text":"DownbulgeIllustV1","kind":"lora","baseModels":["illustrious"],"tagIds":[],"exampleIds":[],"rate":0,"createTime":1,"updateTime":1},{"id":"p2","text":"DownBulgeV2","kind":"lora","baseModels":["illustrious"],"tagIds":[],"exampleIds":[],"rate":0,"createTime":2,"updateTime":2}]"#;
-        std::fs::write(dir.path().join("prompt.json"), raw).expect("write prompt.json");
+        std::fs::write(
+            dir.path().join("model.json"),
+            r#"[{"id":"m1","name":"illustrious","tags":[],"exampleIds":[],"inferenceParams":"","createTime":1,"updateTime":1}]"#,
+        )
+        .expect("write model.json");
+        std::fs::write(
+            dir.path().join("prompt.json"),
+            r#"[{"id":"p1","text":"DownbulgeIllustV1","kind":"lora","modelIds":["m1"],"tagIds":[],"exampleIds":[],"rate":0,"createTime":1,"updateTime":1}]"#,
+        )
+        .expect("write prompt.json");
 
-        let mut data = load_data(dir.path()).expect("load legacy prompts");
+        let mut data = load_data(dir.path()).expect("load linked prompt");
         let changed = run_consistency_cleanup(&mut data);
 
+        assert_eq!(changed, vec!["prompt"]);
         assert_eq!(data.models.len(), 1);
-        assert_eq!(data.models[0].name, "illustrious");
-        assert_eq!(changed, vec!["prompt", "model"]);
-        for prompt in &data.prompts {
-            assert_eq!(prompt.model_ids, vec![data.models[0].id.clone()]);
-            assert!(prompt.base_models.is_empty());
-        }
+        assert_eq!(data.prompts[0].base_models, vec!["illustrious"]);
+        assert!(data.prompts[0].model_ids.is_empty());
 
-        persist(&data, &["prompt", "model"]).expect("persist migration");
-        let reloaded = load_data(dir.path()).expect("reload");
-        assert_eq!(reloaded.models.len(), 1);
-        assert_eq!(reloaded.prompts[0].model_ids, vec![reloaded.models[0].id.clone()]);
-        assert_eq!(reloaded.prompts[1].model_ids, vec![reloaded.models[0].id.clone()]);
+        persist(&data, &["prompt"]).expect("persist reverse migration");
         let saved = std::fs::read_to_string(dir.path().join("prompt.json")).expect("read back");
-        assert!(!saved.contains("baseModels"));
-        assert!(dir.path().join("model.json").is_file());
+        assert!(saved.contains("\"baseModels\""));
+        assert!(!saved.contains("modelIds"));
     }
 
     #[test]
@@ -518,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn delete_model_clears_prompt_references() {
+    fn delete_model_keeps_prompt_base_models() {
         let (_dir, mut data) = temp_state();
         let model = service::create_models(
             &mut data,
@@ -533,7 +523,7 @@ mod tests {
             &mut data,
             vec![NewPrompt {
                 text: "p".to_string(),
-                model_ids: Some(vec![model.id.clone()]),
+                base_models: Some(vec!["m".to_string()]),
                 ..Default::default()
             }],
         )
@@ -542,7 +532,7 @@ mod tests {
         service::delete_models(&mut data, &[model.id.clone()]);
 
         assert!(data.models.is_empty());
-        assert!(data.prompts[0].model_ids.is_empty());
+        assert_eq!(data.prompts[0].base_models, vec!["m"]);
     }
 
     #[test]
@@ -564,7 +554,7 @@ mod tests {
             &mut data,
             vec![NewPrompt {
                 text: "cat, solo".to_string(),
-                model_ids: Some(vec![model.id.clone()]),
+                base_models: Some(vec!["SDXL".to_string(), "Flux.1".to_string()]),
                 ..Default::default()
             }],
         )
@@ -603,7 +593,7 @@ mod tests {
         let reloaded = load_data(dir.path()).expect("reload");
         assert_eq!(reloaded.prompts.len(), 1);
         assert_eq!(reloaded.prompts[0].id, prompt.id);
-        assert_eq!(reloaded.prompts[0].model_ids, vec![model.id.clone()]);
+        assert_eq!(reloaded.prompts[0].base_models, vec!["SDXL", "Flux.1"]);
         assert_eq!(reloaded.models.len(), 1);
         assert_eq!(reloaded.models[0].name, "SDXL");
         assert_eq!(reloaded.models[0].tags, vec!["SDXL"]);
@@ -782,7 +772,7 @@ mod tests {
                     UNCATEGORIZED.to_string(),
                 ]),
                 example_ids: Some(vec!["ghost-example".to_string()]),
-                model_ids: Some(vec!["ghost-model".to_string()]),
+                base_models: Some(vec!["keep-model".to_string()]),
                 ..Default::default()
             }],
         )
@@ -822,7 +812,7 @@ mod tests {
             vec![tag.id.clone(), UNCATEGORIZED.to_string()]
         );
         assert!(data.prompts[0].example_ids.is_empty());
-        assert!(data.prompts[0].model_ids.is_empty());
+        assert_eq!(data.prompts[0].base_models, vec!["keep-model"]);
         assert_eq!(data.workspaces[0].tag_ids, vec![UNCATEGORIZED.to_string()]);
         assert!(data.examples[0].image_ids.is_empty());
         assert_eq!(data.examples[0].id, example.id);

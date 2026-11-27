@@ -25,12 +25,11 @@ pub struct Prompt {
     pub kind: PromptKind,
     #[serde(default)]
     pub related_texts: Vec<String>,
-    /// Legacy free-text base models from the first version of the hash/model
-    /// field. Read once so `run_consistency_cleanup` can migrate them into
-    /// `Model` records; never written back.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub base_models: Vec<String>,
     #[serde(default)]
+    pub base_models: Vec<String>,
+    /// Legacy links from the short-lived "prompt references a Model record"
+    /// experiment. Converted back to `base_models` on load; never written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_ids: Vec<String>,
     #[serde(default)]
     pub tag_ids: Vec<String>,
@@ -51,7 +50,7 @@ pub struct NewPrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
-    pub model_ids: Option<Vec<String>>,
+    pub base_models: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,
@@ -67,7 +66,7 @@ pub struct UpdatePrompt {
     pub source: Option<String>,
     pub kind: Option<PromptKind>,
     pub related_texts: Option<Vec<String>>,
-    pub model_ids: Option<Vec<String>>,
+    pub base_models: Option<Vec<String>>,
     pub tag_ids: Option<Vec<String>>,
     pub example_ids: Option<Vec<String>>,
     pub rate: Option<i32>,

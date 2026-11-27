@@ -32,8 +32,8 @@ pub fn create_prompts(data: &mut Data, prompts: Vec<NewPrompt>) -> ApiResult<Vec
             source: input.source.unwrap_or_default(),
             kind: input.kind.unwrap_or_default(),
             related_texts: input.related_texts.unwrap_or_default(),
-            base_models: Vec::new(),
-            model_ids: input.model_ids.unwrap_or_default(),
+            base_models: input.base_models.unwrap_or_default(),
+            model_ids: Vec::new(),
             tag_ids: input.tag_ids.unwrap_or_default(),
             example_ids: input.example_ids.unwrap_or_default(),
             rate: input.rate.unwrap_or(0),
@@ -85,8 +85,8 @@ pub fn update_prompts(data: &mut Data, prompts: Vec<UpdatePrompt>) -> ApiResult<
         if let Some(value) = input.related_texts {
             next.related_texts = value;
         }
-        if let Some(value) = input.model_ids {
-            next.model_ids = value;
+        if let Some(value) = input.base_models {
+            next.base_models = value;
         }
         if let Some(value) = input.tag_ids {
             next.tag_ids = value;
@@ -180,9 +180,6 @@ pub fn update_models(data: &mut Data, models: Vec<UpdateModel>) -> ApiResult<Vec
 
 pub fn delete_models(data: &mut Data, ids: &[String]) {
     data.models.retain(|item| !ids.contains(&item.id));
-    for prompt in &mut data.prompts {
-        prompt.model_ids.retain(|id| !ids.contains(id));
-    }
 }
 
 pub fn create_tags(data: &mut Data, tags: Vec<String>) -> ApiResult<Vec<Tag>> {
