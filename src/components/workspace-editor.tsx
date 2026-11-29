@@ -2,17 +2,17 @@ import {
   ChevronDown,
   ChevronUp,
   CircleCheck,
+  Code2,
   Copy,
   CopyCheck,
+  CopyPlus,
   CornerDownLeft,
   Expand,
   HelpCircle,
   Info,
-  Pencil,
   Redo2,
   Shrink,
   Undo2,
-  CopyPlus,
 } from 'lucide-react'
 import {
   forwardRef,
@@ -28,21 +28,29 @@ import { toast } from 'sonner'
 
 import { DraggableTags } from '@/components/draggable-tags'
 import type { DraggableTagsHandle } from '@/components/draggable-tags'
+import { PromptSourceEditor } from '@/components/prompt-source-editor'
+import type { SourceEditorError } from '@/components/prompt-source-editor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { copyText } from '@/lib/clipboard'
+import { directionPatch } from '@/lib/prompt-editor'
 import {
   editorToString,
+  isGroupPromptTag,
+  isLoraPromptTag,
   isLoraString,
   newEolPromptTag,
+  normalizePromptTags,
   stringToEditor,
   stringToLoraPromptTag,
   stringToSpecialPromptTag,
 } from '@/lib/prompt-tag'
-import type { PromptTag } from '@/lib/prompt-tag'
+import type { GroupPromptTag, LoraPromptTag, PromptTag } from '@/lib/prompt-tag'
+import { parseSource, serializeSource, sourceErrorAt } from '@/lib/prompt-source'
+import type { SourceDocument, SourceMode } from '@/lib/prompt-source'
 import type { Prompt } from '@/lib/models'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
@@ -61,6 +69,46 @@ export interface WorkspaceEditorHandle {
   uncollapseAll: () => void
   canUndo: boolean
   canRedo: boolean
+}
+
+interface LoraEntry {
+  tag: LoraPromptTag
+  group: GroupPromptTag | null
+  groupDisabled: boolean
+  effective: boolean
+}
+
+function collectLoraEntries(tags: PromptTag[]): LoraEntry[] {
+  const entries: LoraEntry[] = []
+  for (const tag of tags) {
+    if (isLoraPromptTag(tag)) {
+      entries.push({
+        tag,
+        group: null,
+        groupDisabled: false,
+        effective: !tag.disabled,
+      })
+      continue
+    }
+    if (isGroupPromptTag(tag)) {
+      for (const sub of tag.subTags) {
+        if (isLoraPromptTag(sub)) {
+          entries.push({
+            tag: sub,
+            group: tag,
+            groupDisabled: tag.disabled,
+            effective: !sub.disabled && !tag.disabled,
+          })
+        }
+      }
+    }
+  }
+  return entries
+}
+
+function loraWeightOf(tag: LoraPromptTag): number {
+  const parsed = Number.parseFloat(tag.weight)
+  return Number.isFinite(parsed) ? parsed : 1
 }
 
 function loadSearchHistory(): string[] {
@@ -90,18 +138,27 @@ function IconButton({
   label,
   disabled,
   onClick,
+  active,
   children,
 }: {
   label: string
   disabled?: boolean
   onClick: () => void
+  active?: boolean
   children: React.ReactNode
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="ghost" size="icon-xs" aria-label={label} disabled={disabled} onClick={onClick} />
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={cn(active && 'text-primary')}
+          />
         }
       >
         {children}
@@ -122,10 +179,14 @@ export const WorkspaceEditor = forwardRef<
   const prompts = useDataStore((state) => state.prompts)
 
   const [isPositive, setIsPositive] = useState(true)
-  const [editMode, setEditMode] = useState(false)
-  const [editorInput, setEditorInput] = useState('')
+  const [sourceMode, setSourceMode] = useState(false)
+  const [sourceText, setSourceText] = useState('')
+  const [sourceError, setSourceError] = useState<SourceEditorError | null>(null)
+  const [sourceStatus, setSourceStatus] = useState({ text: '语法检查通过', bad: false })
   const [removeLora, setRemoveLora] = useState(false)
+  const [loraOpen, setLoraOpen] = useState(false)
   const [height, setHeight] = useState(DEFAULT_HEIGHT)
+  const [resizing, setResizing] = useState(false)
   const [searchText, setSearchText] = useState('')
   const [searchHistory, setSearchHistory] = useState<string[]>(loadSearchHistory)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
@@ -133,23 +194,37 @@ export const WorkspaceEditor = forwardRef<
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false })
 
   const tagsRef = useRef<DraggableTagsHandle | null>(null)
-  const beforeEditRef = useRef('')
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const sourceOriginalRef = useRef('')
+  const preSourceHeightRef = useRef(DEFAULT_HEIGHT)
   const lastHeightRef = useRef(DEFAULT_HEIGHT)
   const blurTimerRef = useRef<number | null>(null)
-  const dragStateRef = useRef<{ startY: number; startHeight: number } | null>(null)
+  const dragStateRef = useRef<{
+    pointerId: number
+    bottom: number
+    grabOffset: number
+    max: number
+  } | null>(null)
 
   const value = useMemo<PromptTag[]>(() => {
     if (!workspace) {
       return []
     }
-    return structuredClone(
-      (isPositive ? workspace.positive : workspace.negative) as PromptTag[],
-    )
+    return normalizePromptTags(isPositive ? workspace.positive : workspace.negative)
   }, [workspace, isPositive])
+
+  const direction: SourceMode = isPositive ? 'positive' : 'negative'
 
   const specialTexts = useMemo(
     () => prompts.filter((item) => item.kind === 'special').map((item) => item.text),
     [prompts],
+  )
+
+  const loraEntries = useMemo(() => collectLoraEntries(value), [value])
+  const enabledLoras = useMemo(
+    () => loraEntries.filter((entry) => entry.effective),
+    [loraEntries],
   )
 
   const updateEditor = useCallback(
@@ -157,9 +232,10 @@ export const WorkspaceEditor = forwardRef<
       if (!workspace) {
         return
       }
-      void useDataStore.getState().workspace.update(
-        isPositive ? { id: workspace.id, positive: next } : { id: workspace.id, negative: next },
-      )
+      void useDataStore.getState().workspace.update({
+        id: workspace.id,
+        ...directionPatch(isPositive ? 'positive' : 'negative', next),
+      })
     },
     [workspace, isPositive],
   )
@@ -179,20 +255,162 @@ export const WorkspaceEditor = forwardRef<
     }
   }, [])
 
-  const switchEditMode = () => {
-    if (editMode) {
-      if (beforeEditRef.current !== editorInput) {
-        updateEditor(stringToEditor(editorInput, specialTexts))
+  const validateSource = useCallback((text: string, report: boolean): SourceDocument | null => {
+    try {
+      const document = parseSource(text)
+      if (report) {
+        setSourceError(null)
+        setSourceStatus({ text: '语法检查通过', bad: false })
       }
-    } else {
-      const text = editorToString(value, false)
-      setEditorInput(text)
-      beforeEditRef.current = text
+      return document
+    } catch (error) {
+      const info = sourceErrorAt(error)
+      if (report) {
+        setSourceError({ line: info.line, message: info.message })
+        setSourceStatus({ text: '语法错误', bad: true })
+      }
+      return null
     }
-    setEditMode((current) => !current)
+  }, [])
+
+  const getMaximalHeight = () => {
+    const box = boxRef.current
+    const outer = box?.parentElement
+    const container = outer?.parentElement
+    if (!box || !outer || !container) {
+      const bottom = Math.min(box?.getBoundingClientRect().bottom ?? window.innerHeight, window.innerHeight)
+      return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.floor(bottom - 16)))
+    }
+    const rect = container.getBoundingClientRect()
+    const children = [...container.children]
+    const header = children[0] as HTMLElement | undefined
+    const gap = Number.parseFloat(getComputedStyle(container).rowGap) || 0
+    const top =
+      (header?.getBoundingClientRect().bottom ?? rect.top) +
+      gap * Math.max(0, children.indexOf(outer))
+    return Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, Math.floor(rect.bottom - top)))
+  }
+
+  useEffect(() => {
+    if (!sourceMode) {
+      return
+    }
+    if (sourceText === sourceOriginalRef.current) {
+      setSourceError(null)
+      setSourceStatus({ text: '语法检查通过', bad: false })
+      return
+    }
+    const timer = window.setTimeout(() => {
+      validateSource(sourceText, true)
+    }, 180)
+    return () => window.clearTimeout(timer)
+  }, [sourceMode, sourceText, validateSource])
+
+  const exitSourceMode = () => {
+    setSourceMode(false)
+    setHeight(Math.max(MIN_HEIGHT, Math.min(preSourceHeightRef.current, getMaximalHeight())))
+    setSourceError(null)
+    setSourceStatus({ text: '语法检查通过', bad: false })
+    sourceTextareaRef.current?.blur()
+  }
+
+  const enterSourceMode = () => {
+    const text = serializeSource({
+      version: 1,
+      mode: direction,
+      tags: value,
+    })
+    preSourceHeightRef.current = height
+    sourceOriginalRef.current = text
+    setSourceText(text)
+    setSourceError(null)
+    setSourceStatus({ text: '语法检查通过', bad: false })
+    setLoraOpen(false)
+    setSuggestionsOpen(false)
+    setHeight(getMaximalHeight())
+    setSourceMode(true)
+  }
+
+  const applySource = () => {
+    if (sourceText === sourceOriginalRef.current) {
+      exitSourceMode()
+      return
+    }
+    const document = validateSource(sourceText, true)
+    if (!document) {
+      toast.error('源码存在语法错误，未应用')
+      return
+    }
+    if (document.mode !== direction) {
+      toast.warning(
+        `源码方向为 ${document.mode === 'positive' ? '正向' : '负向'}，已应用到当前方向`,
+      )
+    }
+    tagsRef.current?.commit()
+    updateEditor(document.tags)
+    exitSourceMode()
+    toast.success('已应用源码，可撤销')
+  }
+
+  const toggleSourceMode = () => {
+    if (sourceMode) {
+      applySource()
+      return
+    }
+    enterSourceMode()
+  }
+
+  const formatSource = () => {
+    const document = validateSource(sourceText, true)
+    if (!document) {
+      toast.error('源码存在语法错误，未格式化')
+      return
+    }
+    setSourceText(serializeSource({ ...document, mode: direction }))
+    setSourceStatus({ text: '已格式化', bad: false })
+    toast.success('已按 PTS 规范格式化')
+  }
+
+  const copySourceText = () => {
+    if (!validateSource(sourceText, true)) {
+      toast.error('源码存在语法错误，未复制')
+      return
+    }
+    void copyText(sourceText)
+  }
+
+  const copySourceStandard = () => {
+    const document = validateSource(sourceText, true)
+    if (!document) {
+      toast.error('源码存在语法错误，未复制')
+      return
+    }
+    const text = editorToString(document.tags, true, removeLora, false)
+    if (text.trim().length === 0) {
+      toast.warning('没有可复制的文本')
+      return
+    }
+    void copyText(text)
+  }
+
+  const switchSide = (positive: boolean) => {
+    if (sourceMode) {
+      toast.warning('源码模式下先退出，再切换正向/负向')
+      return
+    }
+    if (positive === isPositive) {
+      return
+    }
+    setIsPositive(positive)
+    setHistoryState({ canUndo: false, canRedo: false })
+    setLoraOpen(false)
   }
 
   const addPromptTag = (prompt: Prompt) => {
+    if (sourceMode) {
+      toast.warning('源码模式下先应用或退出，再添加标签')
+      return
+    }
     tagsRef.current?.commit()
     const next = structuredClone(value)
     if (prompt.kind === 'lora') {
@@ -218,15 +436,23 @@ export const WorkspaceEditor = forwardRef<
     ref,
     () => ({
       addPromptTag,
-      undo: () => tagsRef.current?.undo(),
-      redo: () => tagsRef.current?.redo(),
+      undo: () => {
+        if (!sourceMode) {
+          tagsRef.current?.undo()
+        }
+      },
+      redo: () => {
+        if (!sourceMode) {
+          tagsRef.current?.redo()
+        }
+      },
       collapseAll: () => tagsRef.current?.collapseAll(),
       uncollapseAll: () => tagsRef.current?.uncollapseAll(),
-      canUndo: historyState.canUndo,
-      canRedo: historyState.canRedo,
+      canUndo: !sourceMode && historyState.canUndo,
+      canRedo: !sourceMode && historyState.canRedo,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, historyState],
+    [value, historyState, sourceMode],
   )
 
   const addHistory = (text: string) => {
@@ -243,6 +469,10 @@ export const WorkspaceEditor = forwardRef<
   }
 
   const confirmSearch = (text: string) => {
+    if (sourceMode) {
+      toast.warning('源码模式下先应用或退出，再添加标签')
+      return
+    }
     const trimmed = text.trim()
     if (trimmed.length === 0) {
       return
@@ -287,27 +517,40 @@ export const WorkspaceEditor = forwardRef<
     return [...historyMatches, ...promptMatches].slice(0, 20)
   }, [searchText, searchHistory, prompts])
 
-  const startDragging = (event: React.MouseEvent) => {
+  const startDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !boxRef.current) {
+      return
+    }
     event.preventDefault()
-    dragStateRef.current = { startY: event.clientY, startHeight: height }
-    document.body.style.userSelect = 'none'
+    const rect = boxRef.current.getBoundingClientRect()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    dragStateRef.current = {
+      pointerId: event.pointerId,
+      bottom: rect.bottom,
+      grabOffset: event.clientY - rect.top,
+      max: getMaximalHeight(),
+    }
+    setResizing(true)
+  }
 
-    const onMove = (moveEvent: MouseEvent) => {
-      const state = dragStateRef.current
-      if (!state) {
-        return
-      }
-      const delta = state.startY - moveEvent.clientY
-      setHeight(Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, state.startHeight + delta)))
+  const moveDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = dragStateRef.current
+    if (!state || state.pointerId !== event.pointerId) {
+      return
     }
-    const onUp = () => {
-      dragStateRef.current = null
-      document.body.style.userSelect = ''
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+    const next = state.bottom - event.clientY + state.grabOffset
+    setHeight(Math.max(MIN_HEIGHT, Math.min(state.max, Math.round(next))))
+  }
+
+  const endDragging = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragStateRef.current?.pointerId !== event.pointerId) {
+      return
     }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    dragStateRef.current = null
+    setResizing(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
   }
 
   const toggleHeight = () => {
@@ -348,46 +591,87 @@ export const WorkspaceEditor = forwardRef<
   }
 
   const addEol = () => {
+    if (sourceMode) {
+      return
+    }
     tagsRef.current?.commit()
     const next = structuredClone(value)
     next.push(newEolPromptTag())
     updateEditor(next)
   }
 
+  const effectiveWeight = enabledLoras.reduce((sum, entry) => sum + loraWeightOf(entry.tag), 0)
+  const totalWeight = loraEntries.reduce((sum, entry) => sum + loraWeightOf(entry.tag), 0)
+  const loraSummary =
+    loraEntries.length > 0
+      ? `生效 ${enabledLoras.length}/${loraEntries.length} · 权重和 ${effectiveWeight.toFixed(2)}${
+          enabledLoras.length !== loraEntries.length ? ` / 全部 ${totalWeight.toFixed(2)}` : ''
+        }`
+      : '当前方向没有 LoRA'
+
   return (
     <div className="shrink-0">
       <div
-        className="mt-1 flex h-2 cursor-ns-resize items-center justify-center rounded-t-lg hover:[&>div]:bg-primary"
-        onMouseDown={startDragging}
-      >
-        <div className="h-1 w-8 rounded bg-border" />
-      </div>
-      <div
-        className="flex flex-col rounded-lg border border-border bg-card"
+        ref={boxRef}
+        className="relative flex flex-col rounded-lg border border-border bg-card"
         style={{ height: `${height}px` }}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
-          <div className="min-h-0 flex-1">
-            {editMode ? (
-              <textarea
-                value={editorInput}
-                spellCheck={false}
-                onChange={(event) => setEditorInput(event.target.value)}
-                className="size-full resize-none rounded-md border border-input bg-transparent px-2 py-1 font-mono text-xs outline-none focus-visible:border-ring"
-              />
-            ) : (
-              <div className="size-full overflow-y-auto rounded-md border border-border">
-                <DraggableTags
-                  ref={tagsRef}
-                  editor={value}
-                  onChange={updateEditor}
-                  searchText={searchText}
-                  onSelectPrompt={onSelectPrompt}
-                  onHistoryChange={setHistoryState}
-                />
-              </div>
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="调整编辑器高度"
+          title="拖动调整高度"
+          className="absolute inset-x-0 top-0 z-20 flex h-3 cursor-ns-resize touch-none items-center justify-center hover:[&>div]:bg-primary"
+          onPointerDown={startDragging}
+          onPointerMove={moveDragging}
+          onPointerUp={endDragging}
+          onPointerCancel={endDragging}
+          onLostPointerCapture={endDragging}
+        >
+          <div
+            className={cn(
+              'h-1 w-9 rounded-full bg-border/80 transition-colors',
+              resizing && 'bg-primary',
             )}
+          />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 pt-3">
+          <div
+            className={cn(
+              'min-h-0 flex-1',
+              sourceMode ? 'hidden' : 'overflow-hidden rounded-md border border-border',
+            )}
+          >
+            <div className="size-full overflow-y-auto">
+              <DraggableTags
+                key={`${workspaceId}:${isPositive ? 'positive' : 'negative'}`}
+                ref={tagsRef}
+                editor={value}
+                onChange={updateEditor}
+                searchText={searchText}
+                onSelectPrompt={onSelectPrompt}
+                onHistoryChange={setHistoryState}
+                active={!sourceMode}
+              />
+            </div>
           </div>
+
+          {sourceMode ? (
+            <div className="min-h-0 flex-1">
+              <PromptSourceEditor
+                value={sourceText}
+                textareaRef={sourceTextareaRef}
+                error={sourceError}
+                status={sourceStatus.text}
+                statusBad={sourceStatus.bad}
+                onChange={setSourceText}
+                onFormat={formatSource}
+                onApply={applySource}
+                onCopySource={copySourceText}
+                onCopyStandard={copySourceStandard}
+              />
+            </div>
+          ) : null}
 
           <div className="flex items-center gap-1.5">
             <div className="flex items-center gap-0.5">
@@ -396,30 +680,37 @@ export const WorkspaceEditor = forwardRef<
               </IconButton>
               <IconButton
                 label="撤回 (Ctrl+Z)"
-                disabled={!historyState.canUndo}
+                disabled={sourceMode || !historyState.canUndo}
                 onClick={() => tagsRef.current?.undo()}
               >
                 <Undo2 />
               </IconButton>
               <IconButton
                 label="重做 (Ctrl+Y)"
-                disabled={!historyState.canRedo}
+                disabled={sourceMode || !historyState.canRedo}
                 onClick={() => tagsRef.current?.redo()}
               >
                 <Redo2 />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
               <IconButton
-                label={editMode ? '显示模式' : '编辑模式'}
-                onClick={switchEditMode}
+                label={sourceMode ? '应用源码并返回画布' : '源码模式'}
+                active={sourceMode}
+                onClick={toggleSourceMode}
               >
-                <Pencil className={cn(editMode && 'text-primary')} />
+                <Code2 />
               </IconButton>
-              <IconButton label="复制" onClick={copyEditor}>
+              <IconButton label="复制标准文本" onClick={copyEditor}>
                 <Copy />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
-              <Button variant="ghost" size="xs" className="italic" onClick={addEol}>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="italic"
+                disabled={sourceMode}
+                onClick={addEol}
+              >
                 EOL
               </Button>
             </div>
@@ -429,7 +720,8 @@ export const WorkspaceEditor = forwardRef<
                 <button
                   type="button"
                   aria-label="复制搜索内容"
-                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                  disabled={sourceMode}
+                  className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-40"
                   onClick={() => {
                     if (searchText.trim().length === 0) {
                       return
@@ -442,7 +734,8 @@ export const WorkspaceEditor = forwardRef<
                 <Input
                   value={searchText}
                   spellCheck={false}
-                  placeholder="搜索或添加"
+                  disabled={sourceMode}
+                  placeholder={sourceMode ? '源码模式：应用后返回画布' : '搜索或添加'}
                   onChange={(event) => {
                     setSearchText(event.target.value)
                     setActiveSuggestion(-1)
@@ -474,7 +767,11 @@ export const WorkspaceEditor = forwardRef<
                       event.preventDefault()
                       setActiveSuggestion((index) => Math.max(index - 1, 0))
                     } else if (event.key === 'Enter') {
-                      if (suggestionsOpen && activeSuggestion >= 0 && activeSuggestion < suggestions.length) {
+                      if (
+                        suggestionsOpen &&
+                        activeSuggestion >= 0 &&
+                        activeSuggestion < suggestions.length
+                      ) {
                         event.preventDefault()
                         confirmSearch(suggestions[activeSuggestion])
                         setSuggestionsOpen(false)
@@ -491,7 +788,7 @@ export const WorkspaceEditor = forwardRef<
                   }}
                   className="h-7 text-xs"
                 />
-                {searchText.trim().length > 0 ? (
+                {searchText.trim().length > 0 && !sourceMode ? (
                   <button
                     type="button"
                     aria-label="确认添加"
@@ -507,7 +804,7 @@ export const WorkspaceEditor = forwardRef<
                   <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground/40" />
                 )}
               </div>
-              {suggestionsOpen && suggestions.length > 0 ? (
+              {suggestionsOpen && suggestions.length > 0 && !sourceMode ? (
                 <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
                   {suggestions.map((item, index) => (
                     <div
@@ -532,22 +829,120 @@ export const WorkspaceEditor = forwardRef<
             </div>
 
             <div className="flex items-center gap-1.5">
+              <div className="flex overflow-hidden rounded-md border border-border">
+                <button
+                  type="button"
+                  disabled={sourceMode}
+                  onClick={() => switchSide(true)}
+                  className={cn(
+                    'px-1.5 py-0.5 text-[11px] disabled:opacity-40',
+                    isPositive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:bg-muted',
+                  )}
+                >
+                  正向
+                </button>
+                <button
+                  type="button"
+                  disabled={sourceMode}
+                  onClick={() => switchSide(false)}
+                  className={cn(
+                    'px-1.5 py-0.5 text-[11px] disabled:opacity-40',
+                    !isPositive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:bg-muted',
+                  )}
+                >
+                  负向
+                </button>
+              </div>
               <div className="flex items-center gap-1">
-                <span className="text-[10px] text-muted-foreground">{removeLora ? 'LORA' : '保留'}</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {removeLora ? '移除' : '保留'}
+                </span>
                 <Switch
                   size="sm"
                   checked={removeLora}
                   onCheckedChange={(checked) => setRemoveLora(checked)}
                 />
               </div>
-              <div className="flex items-center gap-1">
-                <span className="text-[10px] text-muted-foreground">{isPositive ? 'POS' : 'NEG'}</span>
-                <Switch
-                  size="sm"
-                  checked={isPositive}
-                  onCheckedChange={(checked) => setIsPositive(checked)}
-                />
-              </div>
+              {!sourceMode ? (
+                <Popover open={loraOpen} onOpenChange={setLoraOpen}>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        aria-label="当前 LoRA 情况"
+                        className={cn('gap-1 px-1.5', loraOpen && 'text-primary')}
+                      >
+                        <span className="size-1.5 rounded-full bg-primary" />
+                        LoRA
+                        <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">
+                          {loraEntries.length > 0
+                            ? `${enabledLoras.length}/${loraEntries.length}`
+                            : '0'}
+                        </span>
+                      </Button>
+                    }
+                  />
+                  <PopoverContent side="top" align="end" className="w-80">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium">当前 LoRA</span>
+                      <span className="flex-1" />
+                      <span className="text-[10px] text-muted-foreground">{loraSummary}</span>
+                    </div>
+                    <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                      {loraEntries.length === 0 ? (
+                        <div className="py-3 text-center text-[11px] text-muted-foreground">
+                          当前方向没有 LoRA。添加 LoRA 后会在这里列出。
+                        </div>
+                      ) : (
+                        loraEntries.map((entry) => {
+                          const status = entry.tag.disabled
+                            ? '自身禁用'
+                            : entry.groupDisabled
+                              ? '组禁用'
+                              : '生效'
+                          return (
+                            <div
+                              key={entry.tag.id}
+                              className={cn(
+                                'flex items-center gap-2 rounded border border-border px-2 py-1',
+                                !entry.effective && 'opacity-60',
+                              )}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1 text-[11px]">
+                                  <span className="truncate font-medium">{entry.tag.text}</span>
+                                  <span className="rounded bg-foreground/10 px-1 text-[10px]">
+                                    x{loraWeightOf(entry.tag)}
+                                  </span>
+                                </div>
+                                <div className="truncate text-[10px] text-muted-foreground">
+                                  {entry.group ? `组 ${entry.group.text}` : '顶层'} ·{' '}
+                                  {entry.effective ? '参与标准文本' : '不参与标准文本'}
+                                </div>
+                              </div>
+                              <span
+                                className={cn(
+                                  'shrink-0 rounded px-1 py-0.5 text-[10px]',
+                                  entry.effective
+                                    ? 'bg-tag-unselected text-tag-unselected-foreground'
+                                    : 'bg-tag-disabled text-tag-disabled-foreground',
+                                )}
+                              >
+                                {status}
+                              </span>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              ) : null}
               <div className="mx-1 h-5 w-px bg-border" />
               <IconButton label="展开所有" onClick={() => tagsRef.current?.uncollapseAll()}>
                 <Expand />
@@ -569,20 +964,22 @@ export const WorkspaceEditor = forwardRef<
                     </Button>
                   }
                 />
-                <PopoverContent side="top" align="end" className="w-56">
+                <PopoverContent side="top" align="end" className="w-64">
                   <div className="mb-1 flex items-center gap-1 text-xs font-medium">
                     <Info className="size-3.5" />
                     操作说明
                   </div>
                   <div className="space-y-0.5 text-[11px] leading-5 text-muted-foreground">
-                    <div>🖱️ 单击 — 编辑标签 / 折叠组</div>
-                    <div>🖱️ 双击 — 切换禁用</div>
-                    <div>🖱️ 右键 — 复制文本</div>
-                    <div>🖱️ 中键 — 删除标签</div>
-                    <div>🖱️ 悬停 — 打开菜单</div>
-                    <div>⌨️ Ctrl+Z — 撤销</div>
-                    <div>⌨️ Ctrl+Y — 重做</div>
-                    <div>⌨️ Ctrl+/ — 快捷键帮助</div>
+                    <div>单击 — 选中并打开检查器</div>
+                    <div>双击 — 原地编辑</div>
+                    <div>Ctrl/Cmd + 单击 — 多选</div>
+                    <div>拖动 — 排序 / 移入组</div>
+                    <div>空格 — 启用 / 禁用</div>
+                    <div>D — 删除；G — 建组 / 解组</div>
+                    <div>Q / E — 权重减 / 加 0.1</div>
+                    <div>R — 清除括号 / LoRA 权重</div>
+                    <div>Ctrl+Z / Ctrl+Y — 撤销 / 重做</div>
+                    <div>Ctrl + / — 快捷键帮助</div>
                   </div>
                 </PopoverContent>
               </Popover>

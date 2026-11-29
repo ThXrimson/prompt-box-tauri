@@ -27,6 +27,9 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | `src-tauri/src/commands/` | 极薄的 `#[tauri::command]` 包装：取锁 → 调 service → `persist()` → 返回 |
 | `src-tauri/src/lib.rs` | builder、插件、`image://` 协议、`generate_handler!` 注册表 |
 | `src/lib/prompt-tag.ts` | 提示词脚本的解析 / 序列化契约（唯一真源，见下） |
+| `src/lib/prompt-source.ts` | PTS v1 源码解析 / 序列化；`SourceParseError` 带行号 |
+| `src/lib/prompt-editor.ts` | `directionPatch()`：只更新 positive 或 negative 单侧 |
+| `src/components/prompt-source-editor.tsx` | 源码面板：行号、错误行、PTS 语法高亮、滚动同步 |
 | `src/lib/models.ts` | 与 `models.rs` 一一对应的 TS 类型 |
 | `src/lib/invoke.ts` · `errors.ts` | `call<T>()` 封装 + `ApiError { code }` / `isCode()` |
 | `src/lib/history.ts` | `EditorHistory`（纯类，可测）+ `useEditorHistory` 钩子 |
@@ -38,9 +41,12 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 | `src/pages/` | 五个页面：`prompt-collection` / `workspace-list` / `workspace` / `example-list` / `model-list` |
 
 业务组件分工：`app-shell`（左导航栏）、`prompt-detail`（提示词全字段）、`tag-editor`、`tag-list`、
-`tag-collection`、`prompt-card`、`workspace-editor`（工具栏 + 高度拖拽）、`draggable-tags`（标签画布）、
+`tag-collection`、`prompt-card`、`workspace-editor`（工具栏 + 高度拖拽 + 画布/源码切换）、
+`draggable-tags`（标签画布 + 检查器 + dnd-kit 拖拽）、`prompt-source-editor`（PTS 源码高亮编辑）、
 `example-view`、`example-manager`、`gallery`、`lightbox`、`multi-select`、`combobox`、`image-source-dialog`、
 `image-metadata-tool`、`model-detail`、`model-browser`、`dialog-host`、`shortcut-help`。
+
+`docs/reference/` 是现行规范；`docs/archive/` 是已完成的设计 / 演示，仅追溯用，不参与构建。
 
 ## 数据层
 
@@ -110,11 +116,36 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 - 禁用组重新序列化为 `~~【组】~~a~~, ~~b~~【/】~~`（每个子标签也带 `~~`）；
 - EOL 前的普通标签保留分隔符：`a, \nb`。
 
+- `GroupPromptTag` 新增 `collapsed: boolean`；加载时用 `normalizePromptTags()` 补默认值并丢弃非法项。
+- 混合括号关闭顺序已修正：`brackets=['round','square']` 输出 `([text])`。
+- `clearWeight` 只清权重、保留括号；`clearBrackets` 清括号，非默认权重置空、默认/空权重保留。
+- `weightIsDefault('')` 为 true（空权重按默认权重显示）；权重只做数值解析，**没有上下限**。
+
+`prompt-source.ts` 的 `serializeSource` / `parseSource` 只服务源码面板；`editorToString` 仍是标准文本导出，
+两者不要混用。
+
 纯函数（`promptTagToString` / `editorToString` / `stringToEditor` / `addWeight` …）不要引入 React 状态。
 `PromptTagKind` / `Bracket` 是 const 对象 + 联合类型（esbuild 不支持 `const enum`）。
 
 工作时序：`DraggableTags` 自己持有 `EditorHistory`。任何**绕过它**的编辑器变更（`addPromptTag`、
 搜索框确认、EOL）必须先 `tagsRef.current.commit()`，再 `updateEditor(next)`，否则 Ctrl+Z 会跳过这一步。
+源码模式只在真正应用修改时 `commit()`；未修改直接退出不得产生历史。
+
+## 工作区编辑器
+
+- **画布**：组不包容器，直接渲染为「虚拟组头 + 子标签 + 虚拟组尾」；`data-group-head` / `data-group-tail` 标识组边界，
+  子标签用圆点标记归属。组状态包含 `collapsed`，旧数据缺省为展开。
+- **拖拽**：必须用 `@dnd-kit`（Tauri/WebView2 会拦截原生 HTML5 DnD）。`DragOverlay` 设 `pointerEvents: 'none'`、
+  `dropAnimation={null}`；落点用 `document.elementFromPoint` 解析。组头/组尾用于整体排序，拖到子标签或空组占位
+  才是移入组。
+- **检查器**：通过 `createPortal` 渲染，根节点 `data-prompt-inspector`；编辑器根 `onClick` 和 document
+  `pointerdown` 都要忽略检查器内部点击。只有焦点在 `input` / `textarea` 时才屏蔽画布快捷键。
+- **高度**：拖拽 handle 在编辑框内部顶部；用 Pointer Capture，按「底部 − 指针位置」计算，最大高度取
+  工作区容器底部 − Navigator 底部 − flex gaps，最终 clamp 到 `MAX_HEIGHT`。不要退回全局 mousemove 监听。
+- **源码模式**：进入时 `serializeSource` 并记录进入前高度，高度设为当前可用最大值；退出时恢复该高度。
+  源码未改时不做自动解析、不 `commit()`、不写历史；改动后应用只产生一条历史。源码面板是
+  `<pre>` 高亮层 + 透明 `<textarea>` 覆盖层，需保持字体/行高/内边距一致并同步滚动；IME 组合期间显示 textarea 文本。
+- **权重**：数值输入 + `−` / `+` / 重置，无滑块、无上下限（允许负数、超过 2）；空权重显示为 `1`。
 
 ## UI 约定
 
@@ -144,8 +175,8 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 - **加命令**：`service.rs` 写纯函数 + 在 `storage.rs` 加测试 → `commands/` 薄包装（`persist` 对应集合）→
   `generate_handler!` → 前端 `store/data.ts` 加方法。
 - **加页面**：`pages/` + `App.tsx` 的 `Pages()`（`data-page` + hidden）+ `app-shell.tsx` 的 `NAV_ITEMS` + Ctrl+数字。
-- **测试**：前端 `src/lib/*.test.ts`（jsdom）；Rust 只在 `storage.rs` 的 `#[cfg(test)] mod tests` 用 `tempfile`，
-  不要起 Tauri app 去测。
+- **测试**：前端 `src/lib/*.test.ts`（jsdom），包括 `prompt-tag` / `prompt-source` / `prompt-editor` 的纯函数测试；
+  Rust 只在 `storage.rs` 的 `#[cfg(test)] mod tests` 用 `tempfile`，不要起 Tauri app 去测。
 
 ## 手工验证
 

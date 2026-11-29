@@ -3,6 +3,9 @@ import { Decimal } from 'decimal.js'
 export const DEFAULT_WEIGHT = '1'
 
 export function weightIsDefault(weight: string): boolean {
+  if (weight.trim().length === 0) {
+    return true
+  }
   try {
     const parsed = new Decimal(weight)
     return parsed.equals(DEFAULT_WEIGHT)
@@ -32,7 +35,7 @@ const openBracketToEnum: Record<string, Bracket> = {
   '(': Bracket.Round,
 }
 
-function newId(): string {
+export function newId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID()
   }
@@ -133,6 +136,7 @@ export interface GroupPromptTag {
   text: string
   subTags: SubTagPromptTag[]
   disabled: boolean
+  collapsed: boolean
   kind: typeof PromptTagKind.Group
 }
 
@@ -196,7 +200,10 @@ export function promptTagToString(
   }
   if (isMonoPromptTag(tag)) {
     let prefix = tag.brackets.map((bracket) => openBrackets[bracket]).join('')
-    let suffix = tag.brackets.map((bracket) => closeBrackets[bracket]).join('')
+    let suffix = [...tag.brackets]
+      .reverse()
+      .map((bracket) => closeBrackets[bracket])
+      .join('')
     const weight = modifyWeight(tag.weight)
     const weightStr = prefix.length > 0 && isValidNumber(weight) ? `:${weight}` : ''
     if (!includeBrackets) {
@@ -501,6 +508,7 @@ export function stringToEditor(str: string, specialWords: string[] = []): Prompt
           text: seg.groupName,
           subTags,
           disabled: seg.disabled ?? false,
+          collapsed: false,
           kind: PromptTagKind.Group,
         })
       } else {
@@ -610,7 +618,6 @@ export function clearWeight(promptTag: PromptTag): PromptTag {
     return {
       ...promptTag,
       weight: '',
-      brackets: [],
     }
   }
   if (isLoraPromptTag(promptTag)) {
@@ -640,7 +647,11 @@ export function addBrackets(promptTag: PromptTag, ...brackets: Bracket[]): Promp
 
 export function clearBrackets(promptTag: PromptTag): PromptTag {
   if (isMonoPromptTag(promptTag)) {
-    return { ...promptTag, brackets: [], weight: '' }
+    return {
+      ...promptTag,
+      brackets: [],
+      weight: weightIsDefault(promptTag.weight) ? promptTag.weight : '',
+    }
   } else if (isGroupPromptTag(promptTag)) {
     return {
       ...promptTag,
@@ -648,4 +659,79 @@ export function clearBrackets(promptTag: PromptTag): PromptTag {
     }
   }
   return promptTag
+}
+
+/**
+ * Loads workspace tag JSON into the editor shape. The only field older data can
+ * be missing is `group.collapsed`; it defaults to expanded. Unknown entries are
+ * dropped instead of crashing the canvas.
+ */
+export function normalizePromptTags(value: unknown): PromptTag[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const tags: PromptTag[] = []
+  for (const item of value) {
+    if (item === null || typeof item !== 'object') {
+      continue
+    }
+    const raw = structuredClone(item) as PromptTag
+    if (isGroupPromptTag(raw)) {
+      raw.collapsed = raw.collapsed === true
+      raw.disabled = raw.disabled === true
+      raw.subTags = (
+        Array.isArray(raw.subTags) ? raw.subTags : []
+      )
+        .filter(
+          (sub): sub is SubTagPromptTag =>
+            sub !== null &&
+            typeof sub === 'object' &&
+            (isMonoPromptTag(sub) || isLoraPromptTag(sub)),
+        )
+        .map(normalizeSubTag)
+      tags.push(raw)
+      continue
+    }
+    if (isMonoPromptTag(raw)) {
+      readTextFields(raw)
+      raw.weight = typeof raw.weight === 'string' ? raw.weight : ''
+      raw.brackets = Array.isArray(raw.brackets) ? raw.brackets : []
+      tags.push(raw)
+      continue
+    }
+    if (isLoraPromptTag(raw)) {
+      readTextFields(raw)
+      raw.weight = typeof raw.weight === 'string' ? raw.weight : ''
+      tags.push(raw)
+      continue
+    }
+    if (isSpecialPromptTag(raw)) {
+      readTextFields(raw)
+      raw.disabled = raw.disabled === true
+      tags.push(raw)
+      continue
+    }
+    if (isEolPromptTag(raw)) {
+      raw.disabled = raw.disabled === true
+      tags.push(raw)
+    }
+  }
+  return tags
+}
+
+function readTextFields(tag: { text: string; disabled: boolean; translation?: string }): void {
+  tag.text = typeof tag.text === 'string' ? tag.text : ''
+  tag.disabled = tag.disabled === true
+  if (typeof tag.translation !== 'string') {
+    tag.translation = ''
+  }
+}
+
+function normalizeSubTag(tag: SubTagPromptTag): SubTagPromptTag {
+  readTextFields(tag)
+  tag.weight = typeof tag.weight === 'string' ? tag.weight : ''
+  if (isMonoPromptTag(tag)) {
+    tag.brackets = Array.isArray(tag.brackets) ? tag.brackets : []
+  }
+  return tag
 }

@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PTS v1 · 源码语法实验室</title>
+<style>
+  :root {
+    --bg: #0e0f12;
+    --panel: #16181d;
+    --panel-2: #1b1d23;
+    --panel-3: #22262f;
+    --fg: #e7e9ee;
+    --muted: #99a0ad;
+    --faint: #6f7684;
+    --border: #2a2e37;
+    --input: #343945;
+    --primary: #818cf8;
+    --primary-fg: #12141a;
+    --green: #34d399;
+    --green-bg: color-mix(in oklab, #34d399 15%, #16181d);
+    --green-fg: #a7f3d0;
+    --cyan-bg: color-mix(in oklab, #38bdf8 16%, #16181d);
+    --cyan-fg: #bae6fd;
+    --amber-bg: color-mix(in oklab, #fbbf24 18%, #16181d);
+    --amber-fg: #fcd34d;
+    --danger: #f87171;
+    --danger-bg: color-mix(in oklab, #f87171 14%, #16181d);
+    --group-bg: #1a1d23;
+    --group-body: #191c22;
+    --radius: 8px;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.5 Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::selection { background: color-mix(in oklab, var(--primary) 35%, transparent); }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--muted) 28%, transparent);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+
+  .topbar {
+    height: 50px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel) 72%, var(--bg));
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .01em; }
+  .brand-mark {
+    width: 18px; height: 18px; border-radius: 5px;
+    background: linear-gradient(135deg, var(--primary), color-mix(in oklab, var(--primary) 45%, var(--green)));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, #fff 24%, transparent);
+  }
+  .crumb { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .crumb b { color: var(--fg); font-weight: 600; }
+  .demo-badge {
+    font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    color: var(--primary);
+    background: color-mix(in oklab, var(--primary) 13%, transparent);
+    border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent);
+    padding: 2px 7px; border-radius: 99px;
+  }
+  .spacer { flex: 1; }
+  .status {
+    font-size: 11px; color: var(--green-fg);
+    background: var(--green-bg);
+    border: 1px solid color-mix(in oklab, var(--green) 28%, transparent);
+    padding: 2px 8px; border-radius: 99px;
+    white-space: nowrap;
+  }
+  .status.bad {
+    color: var(--danger);
+    background: var(--danger-bg);
+    border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+  }
+
+  .layout {
+    height: calc(100vh - 50px);
+    display: grid;
+    grid-template-columns: 176px minmax(0, 1.03fr) minmax(320px, .97fr);
+    gap: 12px;
+    padding: 12px;
+    min-height: 0;
+  }
+  .rail {
+    min-height: 0;
+    overflow: auto;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .rail-head {
+    padding: 4px 6px 8px;
+    color: var(--fg);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .rail-title {
+    padding: 9px 6px 4px;
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .rail-item {
+    height: 27px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    padding: 0 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  .rail-item:hover { background: var(--panel-2); color: var(--fg); }
+  .rail-item.active {
+    background: color-mix(in oklab, var(--primary) 13%, transparent);
+    color: var(--fg);
+    border-color: color-mix(in oklab, var(--primary) 24%, transparent);
+  }
+  .rail-item .count { margin-left: auto; color: var(--faint); font-size: 10px; }
+  .rail-note {
+    margin-top: auto;
+    padding: 9px 6px 3px;
+    border-top: 1px solid var(--border);
+    color: var(--faint);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+  .panel {
+    min-width: 0;
+    min-height: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel-2) 70%, var(--panel));
+    flex: none;
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .panel-head .hint { color: var(--muted); font-size: 11px; }
+  .panel-body { padding: 10px 12px; overflow: auto; min-height: 0; }
+  .source-panel { flex: 1; }
+  .source-panel .panel-body { padding: 0; display: flex; flex-direction: column; flex: 1; }
+  .editor-shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    background: #111318;
+    border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+  }
+  .gutter {
+    width: 44px;
+    flex: none;
+    overflow: hidden;
+    padding: 12px 6px 12px 0;
+    border-right: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
+    color: #4f5664;
+    font: 12px/21px var(--mono);
+    text-align: right;
+    user-select: none;
+  }
+  .gutter div { height: 21px; }
+  .gutter div.error { color: var(--danger); font-weight: 700; }
+  #source {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 14px;
+    border: none;
+    outline: none;
+    resize: none;
+    background: transparent;
+    color: #dfe3ec;
+    caret-color: var(--primary);
+    font: 12.5px/21px var(--mono);
+    tab-size: 2;
+    white-space: pre;
+    overflow: auto;
+  }
+  #source[aria-invalid="true"] { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
+  .source-foot {
+    flex: none;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11px;
+    min-height: 38px;
+  }
+  .source-foot .grow { flex: 1; }
+  .error {
+    margin: 0 12px 10px;
+    padding: 9px 10px;
+    border: 1px solid color-mix(in oklab, var(--danger) 35%, transparent);
+    background: var(--danger-bg);
+    border-radius: 6px;
+    color: #fecaca;
+    font-size: 12px;
+    white-space: pre-wrap;
+  }
+  .warnings {
+    margin: 0 12px 10px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in oklab, var(--amber-fg) 28%, transparent);
+    background: var(--amber-bg);
+    border-radius: 6px;
+    color: var(--amber-fg);
+    font-size: 11px;
+  }
+
+  .btn {
+    height: 27px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--fg);
+    border-radius: 6px;
+    padding: 0 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--panel-3); border-color: color-mix(in oklab, var(--muted) 35%, var(--border)); }
+  .btn.primary {
+    background: color-mix(in oklab, var(--primary) 18%, var(--panel));
+    border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+    color: var(--primary);
+  }
+  .btn.primary:hover { background: color-mix(in oklab, var(--primary) 26%, var(--panel)); }
+  .btn.small { height: 24px; padding: 0 7px; font-size: 10.5px; }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .check input { accent-color: var(--primary); width: 12px; height: 12px; }
+
+  .preview-panel { flex: 1.08; }
+  .output-panel { flex: .92; }
+  .preview-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+  .roundtrip {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .roundtrip.ok { color: var(--green-fg); background: var(--green-bg); border-color: color-mix(in oklab, var(--green) 28%, transparent); }
+  .roundtrip.bad { color: var(--danger); background: var(--danger-bg); border-color: color-mix(in oklab, var(--danger) 32%, transparent); }
+  .mode {
+    font-size: 10px;
+    color: var(--cyan-fg);
+    background: var(--cyan-bg);
+    border: 1px solid color-mix(in oklab, #38bdf8 25%, transparent);
+    border-radius: 99px;
+    padding: 1px 7px;
+  }
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    margin-bottom: 8px;
+  }
+  .stat {
+    font-size: 10.5px;
+    color: var(--muted);
+    background: var(--panel-2);
+    border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+  .stat b { color: var(--fg); font-weight: 600; }
+  #previewNote { color: var(--amber-fg); font-size: 10.5px; margin: 0 0 7px; }
+
+  .tag-list { display: flex; flex-direction: column; gap: 4px; }
+  .group-block {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--group-bg);
+    overflow: hidden;
+  }
+  .group-block.is-disabled { opacity: .62; }
+  .group-row { background: color-mix(in oklab, var(--panel-3) 55%, var(--group-bg)); }
+  .group-children {
+    margin-left: 14px;
+    padding: 4px 0 4px 9px;
+    border-left: 1px dashed color-mix(in oklab, var(--muted) 35%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .empty-child { color: var(--faint); font-size: 11px; padding: 3px 0; }
+  .tag-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    padding: 5px 7px;
+    border-radius: 5px;
+    background: var(--panel-2);
+  }
+  .tag-row.is-disabled { opacity: .58; }
+  .tag-row.own-disabled .tag-text { text-decoration: line-through; }
+  .type {
+    flex: none;
+    height: 17px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .type.mono { color: var(--green-fg); background: var(--green-bg); }
+  .type.lora { color: var(--cyan-fg); background: var(--cyan-bg); }
+  .type.special { color: var(--amber-fg); background: var(--amber-bg); }
+  .type.eol { color: var(--muted); background: var(--panel-3); }
+  .type.group { color: var(--primary); background: color-mix(in oklab, var(--primary) 14%, var(--panel)); }
+  .tag-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre-wrap;
+    font: 11.5px/1.45 var(--mono);
+  }
+  .tag-meta {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    flex: none;
+    max-width: 58%;
+    overflow: hidden;
+  }
+  .pill {
+    font: 9.5px/1 var(--mono);
+    color: var(--muted);
+    background: color-mix(in oklab, var(--panel-3) 75%, transparent);
+    border: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+    border-radius: 4px;
+    padding: 2px 4px;
+    white-space: nowrap;
+  }
+  .pill.off { color: var(--danger); background: var(--danger-bg); border-color: color-mix(in oklab, var(--danger) 25%, transparent); }
+  .pill.group-off { color: var(--amber-fg); background: var(--amber-bg); border-color: color-mix(in oklab, var(--amber-fg) 22%, transparent); }
+  .pill.trans { color: var(--cyan-fg); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .group-count { color: var(--faint); font-size: 10px; }
+
+  .stdout {
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #111318;
+    border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+    color: #dfe3ec;
+    font: 11.5px/1.7 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    min-height: 100px;
+    flex: 1;
+    overflow: auto;
+  }
+  .lossy {
+    margin-top: 7px;
+    color: var(--amber-fg);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .lossy ul { margin: 3px 0 0; padding-left: 16px; }
+  .muted { color: var(--faint); }
+
+  details.cheat {
+    border-top: 1px solid var(--border);
+    padding: 8px 12px;
+    color: var(--muted);
+    font-size: 11px;
+    flex: none;
+    max-height: 190px;
+    overflow: auto;
+  }
+  details.cheat summary { cursor: pointer; color: var(--fg); user-select: none; }
+  details.cheat code { color: var(--cyan-fg); font-family: var(--mono); font-size: 10.5px; }
+  details.cheat p { margin: 6px 0; }
+  details.cheat table { width: 100%; border-collapse: collapse; margin-top: 5px; }
+  details.cheat td, details.cheat th { text-align: left; padding: 2px 6px; border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent); vertical-align: top; }
+  details.cheat th { color: var(--fg); font-weight: 600; }
+
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%) translateY(8px);
+    background: var(--panel-3);
+    border: 1px solid var(--border);
+    color: var(--fg);
+    border-radius: 7px;
+    padding: 7px 12px;
+    font-size: 12px;
+    box-shadow: 0 14px 34px rgba(0,0,0,.4);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s, transform .16s;
+    z-index: 10;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 980px) {
+    body { overflow: auto; }
+    .layout { height: auto; grid-template-columns: 1fr; }
+    .rail { display: none; }
+    .source-panel { min-height: 460px; }
+    .preview-panel, .output-panel { min-height: 300px; }
+    .topbar .crumb { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark"></span>Prompt Box</div>
+  <div class="crumb">工作区 <span>/</span> <b>夜景人像</b> <span>/</span> 源码</div>
+  <span class="demo-badge">PTS v1</span>
+  <div class="spacer"></div>
+  <span class="status" id="status">语法检查通过</span>
+</header>
+
+<div class="layout">
+  <aside class="rail" aria-label="工作区导航">
+    <div class="rail-head">工作区</div>
+    <div class="rail-title">标签</div>
+    <button class="rail-item active" type="button">全部 <span class="count">12</span></button>
+    <button class="rail-item" type="button">人物 <span class="count">1</span></button>
+    <button class="rail-item" type="button">光影 <span class="count">5</span></button>
+    <button class="rail-item" type="button">质量 <span class="count">5</span></button>
+    <button class="rail-item" type="button">未分类 <span class="count">1</span></button>
+    <div class="rail-title">视图</div>
+    <button class="rail-item active" type="button">源码</button>
+    <button class="rail-item" type="button" id="canvasViewBtn">画布</button>
+    <div class="rail-note">源码模式占用主区域高度；素材面板收起，切回画布恢复底部布局。</div>
+  </aside>
+  <div class="col">
+    <section class="panel source-panel">
+      <div class="panel-head">
+        <h2>源码</h2>
+        <span class="hint">默认普通标签 · 行尾 { 即组 · 文本用 JSON 字符串</span>
+        <div style="flex:1"></div>
+        <button class="btn small" id="formatBtn" title="按规范语法重写">格式化</button>
+        <button class="btn small" id="sampleBtn">示例</button>
+        <button class="btn small" id="copySourceBtn">复制源码</button>
+        <button class="btn small primary" id="copyStdBtn">复制标准文本</button>
+      </div>
+      <div class="panel-body">
+        <div class="editor-shell">
+          <div class="gutter" id="gutter" aria-hidden="true"></div>
+          <textarea id="source" spellcheck="false" wrap="off" aria-label="PromptTag 源码"></textarea>
+        </div>
+        <div id="error" class="error" hidden></div>
+        <div id="warnings" class="warnings" hidden></div>
+        <div class="source-foot">
+          <span>标准文本会移除禁用项；复制源码才保留 off / 组 / 权重等状态。</span>
+          <span class="grow"></span>
+          <span id="lineCount"></span>
+        </div>
+      </div>
+      <details class="cheat">
+        <summary>语法速查</summary>
+        <p><code>"1girl"</code> · <code>"cat" w=1.2 b=round</code> · <code>lora "add_detail" w=0.8</code></p>
+        <p><code>"quality" { ... }</code>；<code>off</code> 表示禁用；<code>b=round,square</code> 从外到内。</p>
+        <p><code>special "BREAK"</code> · <code>eol</code> · <code>t="翻译"</code>。文本中的逗号、括号、引号用 JSON 转义。</p>
+        <table>
+          <tr><th>写法</th><th>含义</th></tr>
+          <tr><td><code>w=1</code></td><td>保留默认权重为显式值，不与空权重合并</td></tr>
+          <tr><td><code>off</code></td><td>组或子项自身禁用；组禁用不会改写子项</td></tr>
+          <tr><td><code>eol</code></td><td>EOL 标签，不是源码换行</td></tr>
+        </table>
+      </details>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="panel preview-panel">
+      <div class="panel-head">
+        <h2>解析结果</h2>
+        <span class="mode" id="modeBadge">正向</span>
+        <div class="preview-tools">
+          <span class="roundtrip" id="roundtrip">待解析</span>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="stats" id="stats"></div>
+        <p id="previewNote" hidden>解析失败，下面显示上一次有效结果。</p>
+        <div class="tag-list" id="tags"></div>
+      </div>
+    </section>
+
+    <section class="panel output-panel">
+      <div class="panel-head">
+        <h2>标准 Prompt 文本</h2>
+        <span class="hint">禁用项已移除 · 只读 · 外部工具用</span>
+        <div style="flex:1"></div>
+        <label class="check"><input type="checkbox" id="removeLora">移除 LoRA</label>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column">
+        <pre class="stdout" id="stdout"></pre>
+        <div class="lossy" id="lossy"></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const escMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => escMap[ch]);
+  const quote = (value) => JSON.stringify(String(value));
+
+  const Bracket = { Round: 'round', Square: 'square' };
+  const WEIGHT_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+  class SourceError extends Error {
+    constructor(line, message, column = 1) {
+      super(message);
+      this.name = 'SourceError';
+      this.line = line;
+      this.column = column;
+    }
+  }
+
+  let seq = 0;
+  const newId = () => `src_${++seq}`;
+
+  const SAMPLE = [
+    '#!pts 1',
+    '# mode: positive',
+    '',
+    '"1girl"',
+    '"cinematic lighting" w=1.2 b=round',
+    '"legacy weighted" w=1.35',
+    'lora "add_detail" w=0.8',
+    '"quality" off collapsed {',
+    '  "masterpiece" w=1 off',
+    '  "best quality" w=1.1 b=round',
+    '}',
+    'special "BREAK"',
+    'eol',
+    '"soft rim light" t="柔和轮廓光"',
+    '"a, b 【场景】 \\"quoted\\""',
+  ].join('\n') + '\n';
+
+  // ---------------------------------------------------------------- parser
+  function readString(line, index, lineNo) {
+    while (index < line.length && /\s/.test(line[index])) index += 1;
+    if (line[index] !== '"') {
+      throw new SourceError(lineNo, '此处需要双引号字符串');
+    }
+    let escaped = false;
+    for (let i = index + 1; i < line.length; i += 1) {
+      const char = line[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (char === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (char === '"') {
+        const raw = line.slice(index, i + 1);
+        try {
+          const value = JSON.parse(raw);
+          if (typeof value !== 'string') throw new Error('not a string');
+          return { value, next: i + 1 };
+        } catch {
+          throw new SourceError(lineNo, '字符串转义非法');
+        }
+      }
+    }
+    throw new SourceError(lineNo, '字符串未闭合');
+  }
+
+  function parseTagLine(line, lineNo, options = {}) {
+    let index = 0;
+    const skip = () => {
+      while (index < line.length && /\s/.test(line[index])) index += 1;
+    };
+    skip();
+
+    const keywordMatch = line.slice(index).match(/^(lora|special|eol)\b/);
+    const kind = keywordMatch ? keywordMatch[1] : 'default';
+    if (keywordMatch) index += kind.length;
+
+    if (options.inGroup && (kind === 'special' || kind === 'eol')) {
+      throw new SourceError(lineNo, '组内只能使用默认标签或 lora');
+    }
+    skip();
+
+    let text = '';
+    if (kind !== 'eol') {
+      if (line[index] !== '"') {
+        throw new SourceError(lineNo, '默认标签必须以双引号字符串开头；更多类型用 lora / special / eol');
+      }
+      const result = readString(line, index, lineNo);
+      text = result.value;
+      index = result.next;
+    }
+
+    const attrs = { weight: '', brackets: [], disabled: false, translation: '', collapsed: false };
+    const seen = new Set();
+    let groupOpen = false;
+
+    while (true) {
+      skip();
+      if (index >= line.length) break;
+
+      if (line[index] === '{') {
+        if (kind !== 'default') throw new SourceError(lineNo, '只有默认标签可以打开组块');
+        if (groupOpen) throw new SourceError(lineNo, '重复的组块起始 {');
+        if (options.inGroup) throw new SourceError(lineNo, '组内不能嵌套组');
+        groupOpen = true;
+        index += 1;
+        skip();
+        if (index < line.length) throw new SourceError(lineNo, '组头 { 后不能再有内容');
+        break;
+      }
+
+      if (line.startsWith('t=', index)) {
+        if (seen.has('t')) throw new SourceError(lineNo, '重复属性 t=');
+        if (kind !== 'default') throw new SourceError(lineNo, 't= 只允许用于默认标签');
+        seen.add('t');
+        index += 2;
+        skip();
+        const result = readString(line, index, lineNo);
+        attrs.translation = result.value;
+        index = result.next;
+        continue;
+      }
+
+      const start = index;
+      while (index < line.length && !/\s/.test(line[index]) && line[index] !== '{') index += 1;
+      const token = line.slice(start, index);
+      if (!token) continue;
+
+      if (token === 'off') {
+        if (seen.has('off')) throw new SourceError(lineNo, '重复属性 off');
+        seen.add('off');
+        attrs.disabled = true;
+        continue;
+      }
+      if (token === 'collapsed') {
+        if (seen.has('collapsed')) throw new SourceError(lineNo, '重复属性 collapsed');
+        if (kind !== 'default') throw new SourceError(lineNo, 'collapsed 只允许用于组头');
+        seen.add('collapsed');
+        attrs.collapsed = true;
+        continue;
+      }
+
+      if (token.startsWith('w=')) {
+        if (seen.has('w')) throw new SourceError(lineNo, '重复属性 w=');
+        if (kind !== 'default' && kind !== 'lora') throw new SourceError(lineNo, 'w= 只允许用于默认标签 / lora');
+        seen.add('w');
+        const value = token.slice(2);
+        if (!WEIGHT_RE.test(value)) throw new SourceError(lineNo, `w 不是合法数字：${value || '(空)'}`);
+        attrs.weight = value;
+        continue;
+      }
+
+      if (token.startsWith('b=')) {
+        if (seen.has('b')) throw new SourceError(lineNo, '重复属性 b=');
+        if (kind !== 'default') throw new SourceError(lineNo, 'b= 只允许用于默认标签');
+        seen.add('b');
+        const value = token.slice(2);
+        if (!value) throw new SourceError(lineNo, 'b= 不能为空');
+        const brackets = value.split(',');
+        for (const bracket of brackets) {
+          if (bracket !== Bracket.Round && bracket !== Bracket.Square) {
+            throw new SourceError(lineNo, `未知括号类型：${bracket}`);
+          }
+        }
+        attrs.brackets = brackets;
+        continue;
+      }
+
+      throw new SourceError(lineNo, `未知属性：${token}`);
+    }
+
+    if (groupOpen) {
+      if (seen.has('w') || seen.has('b') || seen.has('t')) {
+        throw new SourceError(lineNo, '组只允许 off / collapsed 属性；权重/括号/翻译写在子项上');
+      }
+    } else if (seen.has('collapsed')) {
+      throw new SourceError(lineNo, 'collapsed 只允许用于组头');
+    } else if (kind === 'eol') {
+      if (seen.has('w') || seen.has('b') || seen.has('t')) {
+        throw new SourceError(lineNo, 'eol 只允许 off 属性');
+      }
+    } else if (kind === 'special') {
+      if (seen.has('w') || seen.has('b') || seen.has('t')) {
+        throw new SourceError(lineNo, 'special 只允许 off 属性');
+      }
+    } else if (kind === 'lora') {
+      if (seen.has('b') || seen.has('t')) {
+        throw new SourceError(lineNo, 'lora 只允许 w= 和 off');
+      }
+    }
+
+    let tag;
+    if (kind === 'default') {
+      if (groupOpen) {
+        tag = { id: newId(), kind: 'group', text, disabled: attrs.disabled, collapsed: attrs.collapsed, subTags: [] };
+      } else {
+        tag = {
+          id: newId(),
+          kind: 'mono',
+          text,
+          translation: attrs.translation,
+          weight: attrs.weight,
+          brackets: attrs.brackets,
+          disabled: attrs.disabled,
+        };
+      }
+    } else if (kind === 'lora') {
+      tag = {
+        id: newId(),
+        kind: 'lora',
+        text,
+        weight: attrs.weight,
+        disabled: attrs.disabled,
+      };
+    } else if (kind === 'special') {
+      tag = { id: newId(), kind: 'special', text, disabled: attrs.disabled };
+    } else {
+      tag = { id: newId(), kind: 'eol', disabled: attrs.disabled };
+    }
+
+    return { tag, groupOpen };
+  }
+
+  function parseSource(text) {
+    const lines = text.split(/\r?\n/);
+    const tags = [];
+    const warnings = [];
+    let version = null;
+    let mode = 'positive';
+    let sawTag = false;
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const lineNo = i + 1;
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      if (trimmed.startsWith('#!pts')) {
+        if (sawTag) throw new SourceError(lineNo, '版本头只能出现在标签之前');
+        const header = trimmed.match(/^#!pts\s+(\d+)\s*$/);
+        if (!header) throw new SourceError(lineNo, '版本头格式应为 #!pts 1');
+        version = Number(header[1]);
+        if (version !== 1) throw new SourceError(lineNo, `不支持的源码版本：${version}`);
+        continue;
+      }
+
+      if (trimmed.startsWith('# mode:')) {
+        if (sawTag) throw new SourceError(lineNo, 'mode 只能出现在标签之前');
+        const value = trimmed.slice('# mode:'.length).trim();
+        if (value !== 'positive' && value !== 'negative') {
+          throw new SourceError(lineNo, 'mode 只能是 positive 或 negative');
+        }
+        mode = value;
+        continue;
+      }
+
+      if (trimmed.startsWith('#')) continue;
+
+      if (trimmed === '}') {
+        throw new SourceError(lineNo, '多余的组块结束 }');
+      }
+
+      sawTag = true;
+      const parsed = parseTagLine(line, lineNo, { top: true });
+      if (parsed.groupOpen) {
+        const group = parsed.tag;
+        let closed = false;
+        for (i = i + 1; i < lines.length; i += 1) {
+          const childLine = lines[i];
+          const childNo = i + 1;
+          const childTrimmed = childLine.trim();
+          if (!childTrimmed || childTrimmed.startsWith('#')) continue;
+          if (childTrimmed === '}') {
+            closed = true;
+            break;
+          }
+          const child = parseTagLine(childLine, childNo, { inGroup: true });
+          group.subTags.push(child.tag);
+        }
+        if (!closed) throw new SourceError(lineNo, `组 "${group.text}" 未闭合`);
+        tags.push(group);
+        continue;
+      }
+
+      tags.push(parsed.tag);
+    }
+
+    if (version === null) warnings.push('缺少 #!pts 1 版本头；已按 v1 解析。');
+    return { doc: { version: 1, mode, tags }, warnings };
+  }
+
+  // ---------------------------------------------------------------- serializer
+  function serializeTag(tag, indent = '') {
+    if (tag.kind === 'group') {
+      const head = `${indent}${quote(tag.text)}${tag.disabled ? ' off' : ''}${tag.collapsed ? ' collapsed' : ''} {`;
+      const children = tag.subTags.map((child) => serializeTag(child, `${indent}  `));
+      return [head, ...children, `${indent}}`].join('\n');
+    }
+
+    if (tag.kind === 'eol') {
+      return `${indent}eol${tag.disabled ? ' off' : ''}`;
+    }
+
+    const attrs = [];
+    if ((tag.kind === 'mono' || tag.kind === 'lora') && tag.weight !== '') {
+      attrs.push(`w=${tag.weight}`);
+    }
+    if (tag.kind === 'mono' && tag.brackets.length > 0) {
+      attrs.push(`b=${tag.brackets.join(',')}`);
+    }
+    if (tag.disabled) attrs.push('off');
+    if (tag.kind === 'mono' && tag.translation) {
+      attrs.push(`t=${quote(tag.translation)}`);
+    }
+    const suffix = attrs.length ? ` ${attrs.join(' ')}` : '';
+    if (tag.kind === 'mono') return `${indent}${quote(tag.text)}${suffix}`;
+    return `${indent}${tag.kind} ${quote(tag.text)}${suffix}`;
+  }
+
+  function serializeSource(doc) {
+    const lines = ['#!pts 1', `# mode: ${doc.mode}`, ''];
+    for (const tag of doc.tags) lines.push(serializeTag(tag));
+    return lines.join('\n') + '\n';
+  }
+
+  function stripId(tag) {
+    if (tag.kind === 'group') {
+      return {
+        kind: 'group',
+        text: tag.text,
+        disabled: tag.disabled,
+        collapsed: tag.collapsed,
+        subTags: tag.subTags.map(stripId),
+      };
+    }
+    const { id, ...rest } = tag;
+    return rest;
+  }
+
+  function semantic(doc) {
+    return { version: doc.version, mode: doc.mode, tags: doc.tags.map(stripId) };
+  }
+
+  function deepEqual(a, b) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+
+  // ---------------------------------------------------------------- standard text
+  function bracketChars(tag) {
+    const open = tag.brackets.map((bracket) => (bracket === Bracket.Round ? '(' : '[')).join('');
+    const close = [...tag.brackets].reverse().map((bracket) => (bracket === Bracket.Round ? ')' : ']')).join('');
+    return { open, close };
+  }
+
+  function standardTag(tag, options) {
+    if (tag.disabled) return '';
+    if (tag.kind === 'group') {
+      // 标准 Prompt 文本不包含组标记：只展开子标签。
+      return tag.subTags
+        .map((child) => standardTag(child, options))
+        .filter((value) => value.length > 0)
+        .join(', ');
+    }
+    if (tag.kind === 'lora') {
+      if (options.removeLora) return '';
+      const weight = tag.weight !== '' && tag.weight !== '1' ? `:${tag.weight}` : '';
+      return `<lora:${tag.text}${weight}>`;
+    }
+    if (tag.kind === 'special') return tag.text;
+    if (tag.kind === 'eol') return '\n';
+    if (tag.kind === 'mono') {
+      const { open, close } = bracketChars(tag);
+      const weight = open.length > 0 && tag.weight !== '' && tag.weight !== '1' ? `:${tag.weight}` : '';
+      return `${open}${tag.text}${weight}${close}`;
+    }
+    return '';
+  }
+
+  function standardText(doc, options) {
+    const segments = [];
+    for (const tag of doc.tags) {
+      if (options.removeLora && tag.kind === 'lora') continue;
+      const value = standardTag(tag, options);
+      if (value === '') continue;
+      if (tag.kind === 'special') {
+        if (segments.length > 0 && segments[segments.length - 1] === ', ') {
+          segments.pop();
+          segments.push(' ');
+        }
+        segments.push(value);
+        segments.push('\n');
+      } else if (tag.kind === 'eol') {
+        segments.push('\n');
+      } else {
+        segments.push(value);
+        segments.push(', ');
+      }
+    }
+    if (segments.length > 0 && segments[segments.length - 1] === ', ') segments.pop();
+    return segments.join('');
+  }
+
+  function lossyNotes(doc) {
+    const notes = [];
+    const walk = (tags) => {
+      for (const tag of tags) {
+        if (tag.kind === 'group') {
+          walk(tag.subTags);
+          continue;
+        }
+        if (tag.kind === 'mono' && tag.weight !== '' && tag.weight !== '1' && tag.brackets.length === 0) {
+          notes.push(`标签 ${quote(tag.text)} 有 w=${tag.weight} 但无括号；标准文本无法表达权重。`);
+        }
+        if ((tag.kind === 'mono' || tag.kind === 'lora' || tag.kind === 'special') && /[,【】]|~~/.test(tag.text)) {
+          notes.push(`${tag.kind} ${quote(tag.text.slice(0, 28))}${tag.text.length > 28 ? '…' : ''} 含标准文本分隔符；导出后可能被重新解析成多个标签。`);
+        }
+      }
+    };
+    walk(doc.tags);
+    return notes;
+  }
+
+  // ---------------------------------------------------------------- render
+  let lastDoc = null;
+  let toastTimer = null;
+
+  function toast(message) {
+    const element = $('#toast');
+    element.textContent = message;
+    element.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => element.classList.remove('show'), 1600);
+  }
+
+  function setStatus(text, bad = false) {
+    const element = $('#status');
+    element.textContent = text;
+    element.classList.toggle('bad', bad);
+  }
+
+  function countStats(doc) {
+    const stats = { total: 0, groups: 0, disabled: 0, weight: 0, brackets: 0, lora: 0, eol: 0, translation: 0 };
+    const walk = (tags) => {
+      for (const tag of tags) {
+        stats.total += 1;
+        if (tag.disabled) stats.disabled += 1;
+        if (tag.kind === 'group') {
+          stats.groups += 1;
+          walk(tag.subTags);
+        } else if (tag.kind === 'lora') {
+          stats.lora += 1;
+          if (tag.weight !== '') stats.weight += 1;
+        } else if (tag.kind === 'eol') {
+          stats.eol += 1;
+        } else if (tag.kind === 'mono') {
+          if (tag.weight !== '') stats.weight += 1;
+          if (tag.brackets.length > 0) stats.brackets += 1;
+          if (tag.translation) stats.translation += 1;
+        }
+      }
+    };
+    walk(doc.tags);
+    return stats;
+  }
+
+  function renderStats(doc) {
+    const stats = countStats(doc);
+    $('#stats').innerHTML = [
+      ['顶层', doc.tags.length],
+      ['总标签', stats.total],
+      ['组', stats.groups],
+      ['自身禁用', stats.disabled],
+      ['有权重', stats.weight],
+      ['有括号', stats.brackets],
+      ['LoRA', stats.lora],
+      ['EOL', stats.eol],
+      ['翻译', stats.translation],
+    ].map(([label, value]) => `<span class="stat">${label} <b>${value}</b></span>`).join('');
+  }
+
+  function renderTag(tag, parentDisabled = false) {
+    if (tag.kind === 'group') {
+      const children = tag.subTags.map((child) => renderTag(child, parentDisabled || tag.disabled)).join('');
+      return `<div class="group-block${tag.disabled ? ' is-disabled' : ''}">
+        <div class="tag-row group-row">
+          <span class="type group">组</span>
+          <span class="tag-text">${esc(tag.text)}</span>
+          <span class="group-count">${tag.subTags.length} 个子项</span>
+          <span class="tag-meta">${tag.disabled ? '<span class="pill group-off">组禁用</span>' : ''}${tag.collapsed ? '<span class="pill">collapsed</span>' : ''}</span>
+        </div>
+        <div class="group-children">${children || '<div class="empty-child">空组</div>'}</div>
+      </div>`;
+    }
+
+    if (tag.kind === 'eol') {
+      return `<div class="tag-row${tag.disabled ? ' is-disabled own-disabled' : ''}">
+        <span class="type eol">EOL</span>
+        <span class="tag-text">↵ 换行</span>
+        <span class="tag-meta">${tag.disabled ? '<span class="pill off">off</span>' : ''}</span>
+      </div>`;
+    }
+
+    const effectiveDisabled = tag.disabled || parentDisabled;
+    const pills = [];
+    if (tag.kind === 'mono' || tag.kind === 'lora') {
+      if (tag.weight !== '') pills.push(`<span class="pill">w=${esc(tag.weight)}</span>`);
+    }
+    if (tag.kind === 'mono' && tag.brackets.length > 0) {
+      pills.push(`<span class="pill">b=${esc(tag.brackets.join(','))}</span>`);
+    }
+    if (tag.disabled) pills.push('<span class="pill off">自身禁用</span>');
+    if (parentDisabled && !tag.disabled) pills.push('<span class="pill group-off">组禁用</span>');
+    if (tag.kind === 'mono' && tag.translation) {
+      pills.push(`<span class="pill trans">译 ${esc(tag.translation)}</span>`);
+    }
+
+    return `<div class="tag-row${effectiveDisabled ? ' is-disabled' : ''}${tag.disabled ? ' own-disabled' : ''}">
+      <span class="type ${tag.kind}">${tag.kind === 'mono' ? '普通' : tag.kind === 'lora' ? 'LoRA' : '特殊'}</span>
+      <span class="tag-text">${esc(tag.text)}</span>
+      <span class="tag-meta">${pills.join('')}</span>
+    </div>`;
+  }
+
+  function renderPreview(doc) {
+    $('#modeBadge').textContent = doc.mode === 'positive' ? '正向' : '负向';
+    const root = $('#tags');
+    root.innerHTML = doc.tags.length > 0
+      ? doc.tags.map((tag) => renderTag(tag)).join('')
+      : '<div class="empty-child">源码里还没有标签。</div>';
+  }
+
+  function renderStd(doc) {
+    const options = {
+      removeLora: $('#removeLora').checked,
+    };
+    $('#stdout').textContent = standardText(doc, options);
+    const notes = lossyNotes(doc);
+    if (notes.length > 0) {
+      $('#lossy').innerHTML = `<b>源码保留，标准文本有损：</b><ul>${notes.map((note) => `<li>${esc(note)}</li>`).join('')}</ul>`;
+    } else {
+      $('#lossy').innerHTML = '<span class="muted">标准文本不保留翻译、选择和折叠状态；源码才是完整状态。</span>';
+    }
+  }
+
+  function renderRoundtrip(doc) {
+    const normalized = serializeSource(doc);
+    const reparsed = parseSource(normalized).doc;
+    const semanticEqual = deepEqual(semantic(doc), semantic(reparsed));
+    const canonical = normalized.trim() === $('#source').value.trim();
+    const element = $('#roundtrip');
+    element.classList.toggle('ok', semanticEqual);
+    element.classList.toggle('bad', !semanticEqual);
+    element.textContent = semanticEqual
+      ? canonical ? '往返一致 · 已规范化' : '往返一致 · 可格式化'
+      : '往返不一致';
+  }
+
+  function markErrorLine(lineNo) {
+    const gutter = $('#gutter');
+    for (const child of gutter.children) child.classList.remove('error');
+    if (lineNo && gutter.children[lineNo - 1]) {
+      gutter.children[lineNo - 1].classList.add('error');
+    }
+  }
+
+  function renderDoc(doc) {
+    lastDoc = doc;
+    renderStats(doc);
+    renderPreview(doc);
+    renderStd(doc);
+    renderRoundtrip(doc);
+    $('#previewNote').hidden = true;
+    $('#error').hidden = true;
+    $('#source').setAttribute('aria-invalid', 'false');
+    markErrorLine(null);
+    setStatus('已解析');
+  }
+
+  function showError(error) {
+    const line = error instanceof SourceError ? error.line : null;
+    const message = error instanceof SourceError
+      ? `第 ${error.line} 行${error.column > 1 ? `，第 ${error.column} 列` : ''}：${error.message}`
+      : `解析失败：${error.message || error}`;
+    const panel = $('#error');
+    panel.hidden = false;
+    panel.textContent = message;
+    $('#source').setAttribute('aria-invalid', 'true');
+    $('#previewNote').hidden = false;
+    const roundtrip = $('#roundtrip');
+    roundtrip.classList.remove('ok');
+    roundtrip.classList.add('bad');
+    roundtrip.textContent = '未解析';
+    markErrorLine(line);
+    setStatus('错误', true);
+  }
+
+  function parseNow() {
+    const text = $('#source').value;
+    try {
+      const result = parseSource(text);
+      const warnings = $('#warnings');
+      if (result.warnings.length > 0) {
+        warnings.hidden = false;
+        warnings.textContent = result.warnings.join(' ');
+      } else {
+        warnings.hidden = true;
+      }
+      renderDoc(result.doc);
+    } catch (error) {
+      showError(error);
+    }
+  }
+
+  // ---------------------------------------------------------------- UI
+  function syncGutter() {
+    const source = $('#source');
+    const lines = source.value.split('\n').length;
+    const gutter = $('#gutter');
+    if (gutter.childElementCount !== lines) {
+      gutter.innerHTML = Array.from({ length: lines }, (_, index) => `<div>${index + 1}</div>`).join('');
+    }
+    gutter.scrollTop = source.scrollTop;
+    $('#lineCount').textContent = `${lines} 行`;
+  }
+
+  async function copyText(text, label) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(`${label}已复制`);
+      return;
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      toast(ok ? `${label}已复制` : '复制失败');
+    }
+  }
+
+  const source = $('#source');
+  source.value = SAMPLE;
+
+  source.addEventListener('input', () => {
+    syncGutter();
+    window.clearTimeout(source._timer);
+    source._timer = window.setTimeout(parseNow, 180);
+  });
+  source.addEventListener('scroll', () => {
+    $('#gutter').scrollTop = source.scrollTop;
+  });
+
+  $('#formatBtn').addEventListener('click', () => {
+    try {
+      const { doc } = parseSource(source.value);
+      source.value = serializeSource(doc);
+      syncGutter();
+      parseNow();
+      toast('已按规范语法格式化');
+    } catch (error) {
+      showError(error);
+      toast('源码有错误，未格式化');
+    }
+  });
+  $('#sampleBtn').addEventListener('click', () => {
+    source.value = SAMPLE;
+    syncGutter();
+    parseNow();
+    toast('已载入示例');
+  });
+  $('#copySourceBtn').addEventListener('click', () => void copyText(source.value, '源码'));
+  $('#copyStdBtn').addEventListener('click', () => void copyText($('#stdout').textContent, '标准文本'));
+  $('#removeLora').addEventListener('change', () => {
+    if (lastDoc) renderStd(lastDoc);
+  });
+
+  syncGutter();
+  parseNow();
+})();
+</script>
+</body>
+</html>

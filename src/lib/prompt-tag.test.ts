@@ -12,11 +12,14 @@ import {
   isGroupPromptTag,
   isMonoPromptTag,
   isSpecialPromptTag,
+  normalizePromptTags,
   promptTagToString,
   stringToEditor,
   stringToLoraPromptTag,
   stringToMonoPromptTag,
+  weightIsDefault,
 } from './prompt-tag'
+import type { PromptTag } from './prompt-tag'
 
 describe('stringToMonoPromptTag', () => {
   it('parses repeated brackets and weights', () => {
@@ -73,6 +76,7 @@ describe('groups', () => {
       throw new Error('expected group')
     }
     expect(group.text).toBe('场景')
+    expect(group.collapsed).toBe(false)
     expect(group.subTags.map((sub) => sub.text)).toEqual(['cat', 'dog'])
     expect(editorToString(editor)).toBe('【场景】cat, dog【/】')
     expect(editorToString(editor, true, false, false)).toBe('cat, dog')
@@ -141,6 +145,13 @@ describe('weights and brackets', () => {
     expect(promptTagToString(weighted)).toBe('(cat:1.1)')
   })
 
+  it('treats an empty weight as default', () => {
+    expect(weightIsDefault('')).toBe(true)
+    expect(weightIsDefault('1')).toBe(true)
+    expect(weightIsDefault('1.0')).toBe(true)
+    expect(weightIsDefault('1.2')).toBe(false)
+  })
+
   it('formats weight deltas without trailing zeros', () => {
     expect(addWeightString('', 0.1)).toBe('1.1')
     expect(addWeightString('1', 0.2)).toBe('1.2')
@@ -148,15 +159,15 @@ describe('weights and brackets', () => {
     expect(addWeightString('not-a-number', 0.1)).toBe('1.1')
   })
 
-  it('clears weight and brackets', () => {
+  it('resets weight but keeps brackets', () => {
     const tag = stringToMonoPromptTag('(cat:1.4)')
     const cleared = clearWeight(tag)
     if (!isMonoPromptTag(cleared)) {
       throw new Error('expected mono')
     }
     expect(cleared.weight).toBe('')
-    expect(cleared.brackets).toEqual([])
-    expect(promptTagToString(cleared)).toBe('cat')
+    expect(cleared.brackets).toEqual([Bracket.Round])
+    expect(promptTagToString(cleared)).toBe('(cat)')
   })
 
   it('prepends brackets', () => {
@@ -195,6 +206,107 @@ describe('weights and brackets', () => {
       [],
       [],
     ])
+  })
+})
+
+describe('mixed brackets', () => {
+  it('closes mixed brackets from the inside out', () => {
+    const tag = stringToMonoPromptTag('cat')
+    const mixed = addBrackets(tag, Bracket.Square, Bracket.Round)
+    expect(promptTagToString(mixed)).toBe('[(cat)]')
+    const reverse = addBrackets(tag, Bracket.Round, Bracket.Square)
+    expect(promptTagToString(reverse)).toBe('([cat])')
+  })
+
+  it('round-trips mixed bracket serialization', () => {
+    const tag = stringToMonoPromptTag('cat')
+    const mixed = addBrackets(tag, Bracket.Round, Bracket.Square)
+    const parsed = stringToMonoPromptTag(promptTagToString(mixed))
+    expect(parsed.brackets).toEqual([Bracket.Round, Bracket.Square])
+  })
+})
+
+describe('normalizePromptTags', () => {
+  it('defaults a legacy group to expanded', () => {
+    const [group] = normalizePromptTags([
+      {
+        id: 'g',
+        kind: PromptTagKind.Group,
+        text: 'quality',
+        disabled: false,
+        subTags: [
+          {
+            id: 'm',
+            kind: PromptTagKind.Mono,
+            text: 'masterpiece',
+            translation: '',
+            weight: '',
+            brackets: [],
+            disabled: false,
+          },
+        ],
+      },
+    ])
+    if (!isGroupPromptTag(group)) {
+      throw new Error('expected group')
+    }
+    expect(group.collapsed).toBe(false)
+    expect(group.subTags).toHaveLength(1)
+  })
+
+  it('keeps an explicit collapsed flag', () => {
+    const [group] = normalizePromptTags([
+      {
+        id: 'g',
+        kind: PromptTagKind.Group,
+        text: 'quality',
+        disabled: true,
+        collapsed: true,
+        subTags: [],
+      },
+    ])
+    if (!isGroupPromptTag(group)) {
+      throw new Error('expected group')
+    }
+    expect(group.collapsed).toBe(true)
+    expect(group.disabled).toBe(true)
+  })
+})
+
+describe('standard text export', () => {
+  it('drops disabled items and never writes group markers or disable markers', () => {
+    const editor: PromptTag[] = [
+      stringToMonoPromptTag('alpha'),
+      { ...stringToMonoPromptTag('disabled-top'), disabled: true },
+      {
+        id: 'g',
+        kind: PromptTagKind.Group,
+        text: 'GROUPNAME',
+        disabled: false,
+        collapsed: true,
+        subTags: [
+          { ...stringToMonoPromptTag('gamma'), id: 'g1' },
+          { ...stringToMonoPromptTag('disabled-child'), id: 'g2', disabled: true },
+        ],
+      },
+      {
+        id: 'h',
+        kind: PromptTagKind.Group,
+        text: 'dropped-group',
+        disabled: true,
+        collapsed: false,
+        subTags: [{ ...stringToMonoPromptTag('dropped-child'), id: 'h1' }],
+      },
+    ]
+    const text = editorToString(editor, true, false, false)
+    expect(text).not.toContain('~~')
+    expect(text).not.toContain('【')
+    expect(text).not.toContain('GROUPNAME')
+    expect(text).not.toContain('disabled-top')
+    expect(text).not.toContain('disabled-child')
+    expect(text).not.toContain('dropped-child')
+    expect(text).toContain('alpha')
+    expect(text).toContain('gamma')
   })
 })
 

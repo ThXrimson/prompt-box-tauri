@@ -1,0 +1,3447 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptTag 编辑器重构方案 · 交互 Demo</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --panel-2: #f0f2f6;
+    --panel-3: #e8ebf1;
+    --fg: #17181c;
+    --muted: #626977;
+    --faint: #8a90a0;
+    --border: #e1e4ea;
+    --input: #d7dbe3;
+    --primary: #4f46e5;
+    --primary-fg: #ffffff;
+    --ring: #6366f1;
+    --green: #059669;
+    --green-bg: #e6f6ef;
+    --green-fg: #047857;
+    --purple: #6366f1;
+    --purple-bg: #ecebff;
+    --purple-fg: #4f46e5;
+    --cyan-bg: #e0f2fe;
+    --cyan-fg: #0369a1;
+    --amber-bg: #fef3c7;
+    --amber-fg: #b45309;
+    --danger: #dc2626;
+    --group-bg: #f8f9fb;
+    --group-body: #f3f5f8;
+    --tag-disabled-bg: #ebedf2;
+    --tag-disabled-fg: #8a90a0;
+    --shadow: 0 12px 32px rgba(23, 24, 28, .14), 0 2px 8px rgba(23, 24, 28, .07);
+    --shadow-sm: 0 4px 14px rgba(23, 24, 28, .12);
+    --radius: 8px;
+  }
+
+  .dark {
+    --bg: #0e0f12;
+    --panel: #16181d;
+    --panel-2: #1b1d23;
+    --panel-3: #22262f;
+    --fg: #e7e9ee;
+    --muted: #99a0ad;
+    --faint: #6f7684;
+    --border: #2a2e37;
+    --input: #343945;
+    --primary: #818cf8;
+    --primary-fg: #12141a;
+    --ring: #818cf8;
+    --green: #34d399;
+    --green-bg: color-mix(in oklab, #34d399 16%, #16181d);
+    --green-fg: #a7f3d0;
+    --purple: #a78bfa;
+    --purple-bg: color-mix(in oklab, #a78bfa 21%, #16181d);
+    --purple-fg: #ddd6fe;
+    --cyan-bg: color-mix(in oklab, #38bdf8 17%, #16181d);
+    --cyan-fg: #bae6fd;
+    --amber-bg: color-mix(in oklab, #fbbf24 18%, #16181d);
+    --amber-fg: #fcd34d;
+    --danger: #f87171;
+    --group-bg: #1a1d23;
+    --group-body: #191c22;
+    --tag-disabled-bg: #20242b;
+    --tag-disabled-fg: #6b7280;
+    --shadow: 0 18px 44px rgba(0, 0, 0, .5), 0 2px 10px rgba(0, 0, 0, .35);
+    --shadow-sm: 0 8px 24px rgba(0, 0, 0, .38);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  ::selection { background: color-mix(in oklab, var(--primary) 30%, transparent); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklab, var(--muted) 30%, transparent);
+    border-radius: 99px;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--muted) 55%, transparent); }
+
+  .app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+
+  /* ---------- top bar + stage ---------- */
+  .topbar {
+    height: 42px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel) 72%, var(--bg));
+  }
+  .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; letter-spacing: .01em; }
+  .brand-mark {
+    width: 18px; height: 18px; border-radius: 5px;
+    background: linear-gradient(135deg, var(--primary), color-mix(in oklab, var(--primary) 45%, var(--green)));
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, #fff 24%, transparent);
+  }
+  .crumb { color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .crumb b { color: var(--fg); font-weight: 600; }
+  .demo-badge {
+    margin-left: 4px;
+    font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    color: var(--primary);
+    background: color-mix(in oklab, var(--primary) 13%, transparent);
+    border: 1px solid color-mix(in oklab, var(--primary) 30%, transparent);
+    padding: 1px 6px; border-radius: 99px;
+  }
+  .topbar-spacer { flex: 1; }
+
+  .main {
+    flex: 1; min-height: 0;
+    display: flex; gap: 10px; padding: 10px 12px 0;
+  }
+  .sidebar {
+    width: 176px; flex: none; min-height: 0;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .side-block {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .side-title {
+    padding: 7px 9px 5px;
+    font-size: 10px; font-weight: 700; letter-spacing: .09em;
+    color: var(--faint); text-transform: uppercase;
+  }
+  .nav-item {
+    width: 100%; border: 0; background: transparent; text-align: left;
+    padding: 5px 9px; display: flex; align-items: center; gap: 6px;
+    color: var(--muted); font-size: 12px;
+  }
+  .nav-item:hover { background: var(--panel-2); color: var(--fg); }
+  .nav-item.active { background: color-mix(in oklab, var(--primary) 12%, transparent); color: var(--fg); }
+  .nav-item .count { margin-left: auto; font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .nav-dot { width: 6px; height: 6px; border-radius: 2px; flex: none; }
+
+    .collection { flex: 1; min-width: 0; min-height: 0; display: flex; gap: 8px; }
+  .collection-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
+  .detail {
+    width: 286px; flex: none; min-height: 0;
+    display: flex; flex-direction: column;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel); overflow: hidden;
+  }
+  .detail-head {
+    flex: none; display: flex; align-items: center; gap: 6px;
+    padding: 7px 8px; border-bottom: 1px solid var(--border);
+    font-size: 11px; font-weight: 700; color: var(--muted);
+  }
+  .detail-head .spacer { flex: 1; }
+  .detail-close {
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
+    background: transparent; color: var(--muted); font-size: 14px; line-height: 1;
+  }
+  .detail-close:hover { background: var(--panel-3); color: var(--fg); }
+  .detail-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+  .detail-title { font-size: 15px; font-weight: 700; line-height: 1.35; word-break: break-word; }
+  .detail-trans { font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+  .detail-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+  .meta-pill {
+    padding: 1px 6px; border-radius: 99px;
+    font-size: 9.5px; font-weight: 600;
+    background: var(--panel-3); color: var(--muted);
+  }
+  .meta-pill.on { background: var(--green-bg); color: var(--green-fg); }
+  .meta-pill.lora { background: var(--cyan-bg); color: var(--cyan-fg); }
+  .meta-pill.special { background: var(--amber-bg); color: var(--amber-fg); }
+  .detail-label { font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: var(--faint); text-transform: uppercase; }
+  .detail-note { font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+  .detail-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .detail-list span { padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; color: var(--muted); }
+  .detail-examples { display: flex; gap: 4px; }
+  .detail-thumb { width: 54px; height: 40px; border-radius: 5px; border: 1px solid var(--border); }
+  .detail-actions { flex: none; display: flex; gap: 5px; padding: 8px; border-top: 1px solid var(--border); }
+  .detail-actions button { height: 26px; padding: 0 9px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--fg); font-size: 11px; }
+  .detail-actions button:hover { border-color: var(--ring); color: var(--primary); }
+  .detail-actions .primary { flex: 1; border-color: transparent; background: var(--primary); color: var(--primary-fg); font-weight: 600; }
+  .detail-actions .primary:hover { color: var(--primary-fg); filter: brightness(1.06); }
+  .collection-head { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+  .collection-head b { color: var(--fg); font-size: 12px; }
+  .collection-head .spacer { flex: 1; }
+
+  .cards {
+    flex: 1; min-height: 0; overflow: auto;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+    gap: 7px; align-content: start; padding-bottom: 10px;
+  }
+  .card {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 7px;
+    padding: 7px 8px;
+    text-align: left;
+    display: flex; flex-direction: column; gap: 4px;
+    min-height: 58px;
+  }
+  .card:hover {
+    border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+    background: color-mix(in oklab, var(--primary) 5%, var(--panel));
+  }
+  .card.selected {
+    border-color: var(--ring);
+    background: color-mix(in oklab, var(--primary) 9%, var(--panel));
+    box-shadow: 0 0 0 1px var(--ring);
+  }
+  .card { cursor: pointer; }
+  .card-add {
+    margin-left: auto; width: 17px; height: 17px; flex: none; padding: 0;
+    border: 1px solid transparent; border-radius: 3px;
+    background: transparent; color: var(--faint);
+    font-size: 13px; line-height: 1; display: grid; place-items: center;
+  }
+  .card-add:hover { border-color: var(--border); background: var(--panel-2); color: var(--primary); }
+  .card-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .card-kind { width: 6px; height: 6px; border-radius: 2px; flex: none; }
+  .card-text { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-tr { font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-plus { margin-left: auto; color: var(--faint); opacity: 0; font-size: 14px; line-height: 1; }
+  .card:hover .card-plus { opacity: 1; }
+
+  /* ---------- editor dock ---------- */
+  .dock { flex: none; padding: 2px 12px 12px; }
+  .resize {
+    height: 9px; cursor: ns-resize;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .resize span { width: 34px; height: 3px; border-radius: 99px; background: var(--border); transition: background .12s; }
+  .resize:hover span { background: var(--primary); }
+
+  .editor {
+    height: 312px;
+    display: flex; flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .toolbar {
+    flex: none;
+    min-height: 38px;
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 7px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel-2) 55%, var(--panel));
+  }
+  .tb-group { display: flex; align-items: center; gap: 1px; flex: none; }
+  .tb-right { gap: 4px; }
+  .tb-sep { width: 1px; height: 16px; background: var(--border); margin: 0 4px; flex: none; }
+
+  .icon-btn {
+    width: 26px; height: 26px; border: 0; border-radius: 5px;
+    display: inline-grid; place-items: center;
+    background: transparent; color: var(--muted);
+    transition: background .12s, color .12s;
+  }
+  .icon-btn:hover:not(:disabled) { background: var(--panel-3); color: var(--fg); }
+  .icon-btn:disabled { opacity: .32; cursor: default; }
+  .icon-btn.active { background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
+  .icon-btn svg { width: 14px; height: 14px; }
+  .text-btn {
+    height: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px;
+    background: transparent; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  }
+  .text-btn:hover { background: var(--panel-3); color: var(--fg); }
+
+  .lora-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 5px;
+    background: transparent; color: var(--muted); font-size: 10px; font-weight: 700;
+    letter-spacing: .04em; white-space: nowrap;
+  }
+  .lora-btn:hover, .lora-btn.active { background: var(--cyan-bg); color: var(--cyan-fg); border-color: color-mix(in oklab, var(--cyan-fg) 24%, transparent); }
+  .lora-btn .lora-dot { width: 5px; height: 5px; border-radius: 2px; background: var(--cyan-fg); flex: none; }
+  .lora-btn .lora-count {
+    min-width: 15px; height: 15px; padding: 0 4px; border-radius: 99px;
+    background: color-mix(in oklab, var(--cyan-fg) 16%, transparent);
+    color: var(--cyan-fg); font-size: 9px; line-height: 15px; text-align: center;
+  }
+  .app.source-mode .lora-btn { display: none; }
+
+  .lora-panel {
+    position: fixed; z-index: 90; width: 320px; max-height: 360px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 9px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .lora-head {
+    flex: none; display: flex; align-items: center; gap: 7px;
+    padding: 9px 10px; border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel-2) 55%, var(--panel));
+  }
+  .lora-head b { font-size: 12px; }
+  .lora-head .summary { color: var(--muted); font-size: 10px; margin-left: auto; }
+  .lora-close {
+    flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px;
+    background: transparent; color: var(--muted); font-size: 14px; line-height: 1;
+  }
+  .lora-close:hover { background: var(--panel-3); color: var(--fg); }
+  .lora-list { flex: 1; min-height: 0; overflow: auto; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
+  .lora-row {
+    display: flex; align-items: flex-start; gap: 7px; padding: 6px 7px;
+    border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+    border-radius: 6px; background: var(--panel-2);
+  }
+  .lora-row.off { opacity: .62; }
+  .lora-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lora-name {
+    display: flex; align-items: center; gap: 5px; min-width: 0;
+    font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--fg);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lora-weight {
+    flex: none; color: var(--cyan-fg); background: var(--cyan-bg);
+    border-radius: 3px; padding: 1px 4px; font-size: 9.5px;
+  }
+  .lora-meta { color: var(--faint); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lora-status {
+    flex: none; font-size: 9.5px; color: var(--green-fg); background: var(--green-bg);
+    border-radius: 99px; padding: 1px 6px;
+  }
+  .lora-status.off { color: var(--amber-fg); background: var(--amber-bg); }
+  .lora-empty { padding: 14px 10px; color: var(--faint); font-size: 11px; text-align: center; }
+
+  .add-wrap { position: relative; flex: 1; min-width: 160px; max-width: 430px; display: flex; align-items: center; }
+  .add-wrap > svg { position: absolute; left: 7px; width: 13px; height: 13px; color: var(--faint); pointer-events: none; }
+  #addInput {
+    width: 100%; height: 27px; padding: 0 52px 0 24px;
+    border: 1px solid var(--input); border-radius: 6px;
+    background: var(--panel); outline: 0;
+    font-size: 12px;
+  }
+  #addInput:focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 18%, transparent); }
+  #addInput::placeholder { color: var(--faint); }
+  .add-wrap kbd {
+    position: absolute; right: 46px;
+    font-family: inherit; font-size: 9px; color: var(--faint);
+    border: 1px solid var(--border); border-radius: 3px; padding: 0 3px;
+    pointer-events: none;
+  }
+  .add-btn {
+    position: absolute; right: 3px; height: 21px; padding: 0 7px;
+    border: 0; border-radius: 4px;
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    color: var(--primary); font-size: 11px; font-weight: 600;
+  }
+  .add-btn:hover { background: var(--primary); color: var(--primary-fg); }
+
+  .suggest {
+    position: absolute; left: 0; right: 0; top: calc(100% + 5px);
+    z-index: 60; max-height: 240px; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 7px; box-shadow: var(--shadow); padding: 3px;
+  }
+  .sug {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 6px; border-radius: 5px; cursor: pointer;
+    min-width: 0;
+  }
+  .sug:hover, .sug.active { background: var(--panel-2); }
+  .sug-kind {
+    flex: none; font-size: 9px; font-weight: 700; line-height: 1;
+    padding: 2px 4px; border-radius: 3px;
+    color: var(--purple-fg); background: var(--purple-bg);
+  }
+  .sug-kind.lora { color: var(--cyan-fg); background: var(--cyan-bg); }
+  .sug-kind.special { color: var(--amber-fg); background: var(--amber-bg); }
+  .sug-text { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sug-tr { margin-left: auto; font-size: 10px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+  .sug-src { flex: none; font-size: 9px; color: var(--faint); border: 1px solid var(--border); border-radius: 3px; padding: 1px 3px; }
+  .sug-empty { padding: 7px 8px; color: var(--muted); font-size: 11px; }
+
+  .seg {
+    display: inline-flex; gap: 1px; padding: 2px; flex: none;
+    background: var(--panel-3); border-radius: 6px;
+  }
+  .seg button {
+    height: 20px; min-width: 32px; padding: 0 7px;
+    border: 0; border-radius: 4px; background: transparent;
+    color: var(--muted); font-size: 10px; font-weight: 700;
+  }
+  .seg button:hover { color: var(--fg); }
+  .seg button.active { background: var(--panel); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.16); }
+  .seg.small { padding: 1px; }
+  .seg.small button { height: 19px; min-width: 28px; font-size: 10px; }
+  .seg button:disabled { opacity: .35; cursor: default; }
+  .seg button:disabled:hover { color: var(--muted); }
+
+  .switch-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .switch { position: relative; display: inline-block; width: 26px; height: 15px; flex: none; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch i {
+    position: absolute; inset: 0; border-radius: 99px;
+    background: var(--input); transition: background .14s;
+  }
+  .switch i::after {
+    content: ""; position: absolute; width: 11px; height: 11px; top: 2px; left: 2px;
+    border-radius: 50%; background: #fff; transition: transform .14s;
+    box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  }
+  .switch input:checked + i { background: var(--primary); }
+  .switch input:checked + i::after { transform: translateX(11px); }
+  .switch input:indeterminate + i {
+    background: color-mix(in oklab, var(--amber-fg) 55%, var(--input));
+  }
+  .switch input:indeterminate + i::after { transform: translateX(5.5px); }
+  .switch input:disabled + i { opacity: .4; }
+
+  /* ---------- canvas + tags ---------- */
+  .canvas-wrap { flex: 1; min-height: 0; overflow: auto; }
+  .canvas {
+    min-height: 100%;
+    display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start;
+    gap: 5px; padding: 8px;
+  }
+  .empty-state { color: var(--faint); font-size: 11px; padding: 4px 2px; }
+
+  .chip {
+    position: relative;
+    display: inline-flex; align-items: center;
+    height: 24px; max-width: 260px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 12px; font-weight: 600; line-height: 1;
+    user-select: none; cursor: pointer;
+    transition: box-shadow .1s, border-color .1s, opacity .1s;
+  }
+  .chip:hover { border-color: color-mix(in oklab, currentColor 28%, transparent); }
+  .chip.selected {
+    border-color: var(--panel);
+    box-shadow: 0 0 0 2px var(--ring);
+    z-index: 2;
+  }
+  .chip.collected { background: var(--green-bg); color: var(--green-fg); }
+  .chip.new { background: var(--purple-bg); color: var(--purple-fg); }
+  .chip.lora { background: var(--cyan-bg); color: var(--cyan-fg); }
+  .chip.special { background: var(--amber-bg); color: var(--amber-fg); }
+  .chip.disabled {
+    background: var(--tag-disabled-bg); color: var(--tag-disabled-fg);
+    opacity: .72;
+  }
+  .chip.disabled .label { text-decoration: line-through; }
+  .chip.eol {
+    background: transparent; color: var(--muted);
+    border: 1px dashed var(--border);
+    font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  }
+  .chip.eol:hover { border-color: var(--faint); }
+  .chip.dragging, .group.dragging { opacity: .35; }
+
+  .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .label mark {
+    background: color-mix(in oklab, var(--amber-bg) 65%, transparent);
+    color: inherit; border-radius: 2px; padding: 0 1px;
+  }
+  .kind-glyph { font-size: 9px; margin-right: 3px; opacity: .75; flex: none; }
+  .br { font-family: ui-monospace, Consolas, monospace; font-size: 11px; opacity: .72; flex: none; }
+  .weight {
+    flex: none; margin-left: 3px;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 9px; font-weight: 700; letter-spacing: -.02em;
+    padding: 1px 3px; border-radius: 3px;
+    background: color-mix(in oklab, currentColor 15%, transparent);
+  }
+  .grip {
+    width: 7px; height: 15px; flex: none; margin-right: 3px;
+    opacity: .28;
+    background-image: radial-gradient(currentColor 1px, transparent 1.2px);
+    background-size: 3.5px 3.5px;
+    background-position: center;
+    cursor: grab;
+  }
+  .chip:hover .grip { opacity: .6; }
+
+  .inline-edit {
+    height: 18px; min-width: 50px; max-width: 220px;
+    padding: 0 3px; border: 1px solid var(--ring); border-radius: 3px;
+    background: var(--panel); color: var(--fg); outline: 0;
+    font-size: 12px; font-weight: 600;
+  }
+
+  /* group */
+  .group {
+    position: relative;
+    display: inline-flex; flex-direction: column;
+    max-width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--group-bg);
+    overflow: visible;
+  }
+  .group.selected { box-shadow: 0 0 0 2px var(--ring); border-color: var(--panel); }
+  .group.disabled .group-title { text-decoration: line-through; opacity: .55; }
+  .group.drop-target { outline: 2px dashed var(--primary); outline-offset: 1px; }
+  .group-head {
+    position: relative;
+    display: flex; align-items: center; gap: 2px;
+    height: 26px; padding: 0 4px 0 2px;
+    cursor: pointer; user-select: none;
+  }
+  .group-head .grip { opacity: .25; }
+  .group-head:hover .grip { opacity: .6; }
+  .chev {
+    width: 16px; height: 16px; padding: 0; flex: none;
+    border: 0; border-radius: 3px; background: transparent; color: var(--muted);
+    display: grid; place-items: center;
+  }
+  .chev:hover { background: var(--panel-3); color: var(--fg); }
+  .chev svg { width: 11px; height: 11px; transition: transform .12s; }
+  .chev.open svg { transform: rotate(90deg); }
+  .group-title {
+    font-size: 11px; font-weight: 700;
+    max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .group-count {
+    flex: none; margin-left: 3px; padding: 0 4px;
+    font-size: 9px; font-weight: 700; color: var(--muted);
+    background: var(--panel-3); border-radius: 99px;
+  }
+  .group-body {
+    display: flex; flex-wrap: wrap; gap: 4px;
+    padding: 4px; padding-top: 5px;
+    border-top: 1px solid var(--border);
+    background: var(--group-body);
+    border-radius: 0 0 7px 7px;
+    min-height: 31px;
+  }
+  .group.collapsed .group-body { display: none; }
+  .group-body .empty-child {
+    color: var(--faint); font-size: 10px; padding: 3px 4px;
+  }
+  .group-body .chip { height: 22px; font-size: 11px; }
+
+  .chip.drop-before::before, .chip.drop-after::after {
+    content: ""; position: absolute; top: -3px; bottom: -3px; width: 3px;
+    border-radius: 2px; background: var(--primary);
+  }
+  .chip.drop-before::before { left: -4px; }
+  .chip.drop-after::after { right: -4px; }
+  .chip.drop-before, .chip.drop-after {
+    outline: 2px solid var(--primary); outline-offset: 1px;
+  }
+
+  .drag-ghost {
+    position: fixed; top: -1000px; left: -1000px;
+    height: 26px; max-width: 160px; padding: 0 9px;
+    display: flex; align-items: center;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--panel) 55%, transparent);
+    color: var(--fg);
+    border: 1px dashed var(--primary);
+    font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: var(--shadow-sm); pointer-events: none;
+  }
+
+  /* ---------- source mode（仅编辑区内部，不改工作区其他面板） ---------- */
+  .app.source-mode .source-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; padding: 9px; }
+  .app.source-mode .source-bar { flex: none; display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
+  .app.source-mode .source-bar .spacer { flex: 1; }
+  .app.source-mode .pts-badge {
+    font-size: 9px; font-weight: 700; letter-spacing: .06em;
+    color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, transparent);
+    border: 1px solid color-mix(in oklab, var(--primary) 28%, transparent);
+    border-radius: 99px; padding: 1px 6px;
+  }
+  .app.source-mode .source-bar button {
+    height: 25px; padding: 0 9px; border: 1px solid var(--border); border-radius: 5px;
+    background: var(--panel); color: var(--fg); font-size: 11px;
+  }
+  .app.source-mode .source-bar button:hover { border-color: var(--ring); color: var(--primary); }
+  .app.source-mode .source-editor { flex: 1; min-height: 0; display: flex; border: 1px solid var(--input); border-radius: 6px; overflow: hidden; background: var(--panel); }
+  .app.source-mode .source-editor:focus-within { border-color: var(--ring); }
+  .app.source-mode .gutter {
+    flex: none; width: 40px; padding: 7px 0; overflow: hidden;
+    border-right: 1px solid var(--border); background: var(--panel-2);
+    color: var(--faint); font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px; line-height: 21px; text-align: right; user-select: none;
+  }
+  .app.source-mode .gutter div { height: 21px; padding-right: 7px; }
+  .app.source-mode .gutter div.error { color: var(--danger); font-weight: 700; }
+  #source {
+    flex: 1; min-width: 0; resize: none; border: 0; outline: 0;
+    background: var(--panel); color: var(--fg);
+    padding: 7px 9px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 11.5px; line-height: 21px; white-space: pre; overflow: auto;
+  }
+  .app.source-mode .source-error {
+    flex: none; padding: 6px 9px; border: 1px solid color-mix(in oklab, var(--danger) 45%, var(--border));
+    border-radius: 6px; background: color-mix(in oklab, var(--danger) 10%, var(--panel));
+    color: var(--danger); font-size: 11px; white-space: pre-wrap;
+  }
+  .app.source-mode .source-hint { flex: none; color: var(--faint); font-size: 10.5px; line-height: 1.55; }
+
+  /* ---------- status bar ---------- */
+  .statusbar {
+    flex: none; height: 27px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 9px;
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--panel-2) 50%, var(--panel));
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .status-left { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .status-right { margin-left: auto; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+  .status-dot.neg { background: var(--purple); }
+  .status-sep { color: var(--border); }
+  .hint kbd {
+    font-family: inherit; font-size: 9px; color: var(--faint);
+    border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 3px; padding: 0 3px; margin: 0 1px;
+  }
+  @media (max-width: 1050px) {
+    .hint { display: none; }
+    .switch-label span:first-child { display: none; }
+  }
+  @media (max-width: 820px) {
+    .sidebar { display: none; }
+    .crumb { display: none; }
+    .add-wrap { max-width: none; }
+  }
+
+  /* ---------- inspector ---------- */
+  .inspector {
+    position: fixed; z-index: 100;
+    width: 276px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    box-shadow: var(--shadow);
+    padding: 8px;
+    font-size: 12px;
+  }
+  .insp-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+  .kind-dot { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+  .kind-dot.mono { background: var(--green); }
+  .kind-dot.lora { background: #38bdf8; }
+  .kind-dot.special { background: #fbbf24; }
+  .kind-dot.group { background: var(--primary); }
+  .kind-dot.multi {
+    background: linear-gradient(135deg, var(--primary), var(--green));
+  }
+  .multi-title { flex: 1; min-width: 0; font-size: 12px; font-weight: 700; }
+  .kind-dot.eol { background: var(--muted); }
+  #inspTitle {
+    flex: 1; min-width: 0; height: 24px;
+    border: 1px solid transparent; border-radius: 4px;
+    background: transparent; padding: 0 5px;
+    font-size: 12px; font-weight: 700; outline: 0;
+  }
+  #inspTitle:hover { border-color: var(--border); }
+  #inspTitle:focus { border-color: var(--ring); background: var(--panel); }
+  .insp-close {
+    width: 20px; height: 20px; flex: none;
+    border: 0; border-radius: 4px; background: transparent; color: var(--muted);
+    display: grid; place-items: center; font-size: 14px; line-height: 1;
+  }
+  .insp-close:hover { background: var(--panel-3); color: var(--fg); }
+
+  .insp-row { display: flex; align-items: center; gap: 5px; min-height: 27px; }
+  .insp-row > label { width: 30px; flex: none; color: var(--faint); font-size: 10px; }
+  .step {
+    width: 21px; height: 21px; flex: none; padding: 0;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: var(--panel); color: var(--fg);
+    display: grid; place-items: center; font-size: 12px; line-height: 1;
+  }
+  .step:hover { border-color: var(--ring); color: var(--primary); }
+  .insp-row input[type="range"] { flex: 1; min-width: 0; height: 16px; accent-color: var(--primary); }
+  .weight-val {
+    width: 42px; height: 21px; flex: none; padding: 0 3px;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: var(--panel); color: var(--fg); text-align: center;
+    font-family: ui-monospace, Consolas, monospace; font-size: 10px; font-weight: 700;
+    font-variant-numeric: tabular-nums; outline: 0;
+  }
+  .weight-val:hover { border-color: var(--ring); }
+  .weight-val:focus { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 18%, transparent); }
+  .br-preview { min-height: 17px; }
+  .br-stack {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 9.5px; color: var(--faint); letter-spacing: .02em;
+  }
+  .trans-text {
+    flex: 1; min-width: 0; color: var(--muted); font-size: 11px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .link {
+    border: 0; background: transparent; padding: 0;
+    color: var(--primary); font-size: 11px;
+  }
+  .link:hover { text-decoration: underline; }
+  .link:disabled { opacity: .35; cursor: default; text-decoration: none; }
+  .insp-actions {
+    display: flex; gap: 4px; margin-top: 7px; padding-top: 7px;
+    border-top: 1px solid var(--border);
+  }
+  .insp-actions button {
+    flex: 1; height: 24px; padding: 0 6px;
+    border: 1px solid var(--border); border-radius: 5px;
+    background: var(--panel); color: var(--fg);
+    font-size: 11px;
+  }
+  .insp-actions button:hover { border-color: var(--ring); color: var(--primary); }
+  .insp-actions button:disabled { opacity: .35; cursor: default; }
+  .insp-actions button:disabled:hover { border-color: var(--border); color: var(--fg); }
+  .insp-actions button.danger { color: var(--danger); }
+  .insp-actions button.danger:hover {
+    border-color: var(--danger);
+    background: color-mix(in oklab, var(--danger) 10%, transparent);
+  }
+  .insp-hint {
+    margin-top: 6px; color: var(--faint); font-size: 9.5px;
+    display: flex; gap: 4px; align-items: center;
+  }
+  .insp-hint kbd {
+    font-family: inherit; font-size: 9px;
+    border: 1px solid var(--border); border-radius: 3px; padding: 0 3px;
+  }
+
+  /* ---------- popovers + toast ---------- */
+  .help-pop {
+    position: fixed; right: 14px; bottom: 66px; z-index: 120;
+    width: 240px; max-height: calc(100vh - 90px); overflow: auto;
+    padding: 8px 10px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; box-shadow: var(--shadow);
+  }
+  .help-pop h4 { margin: 0 0 5px; font-size: 11px; }
+  .help-pop > div { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--muted); line-height: 1.8; }
+  .help-pop b { color: var(--fg); font-weight: 600; }
+  .help-sep { margin: 6px 0 5px; border-top: 1px solid var(--border); }
+  .help-label { margin-bottom: 3px; font-size: 9px; font-weight: 700; letter-spacing: .08em; color: var(--faint); text-transform: uppercase; }
+  .help-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; }
+  .help-legend span { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--muted); }
+  .help-legend i { width: 12px; height: 8px; border-radius: 2px; flex: none; border: 1px solid transparent; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; z-index: 200;
+    transform: translate(-50%, 8px);
+    padding: 6px 11px; border-radius: 6px;
+    background: var(--fg); color: var(--bg);
+    font-size: 11px; font-weight: 600;
+    opacity: 0; pointer-events: none;
+    transition: opacity .16s, transform .16s;
+    box-shadow: var(--shadow-sm);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"></span>Prompt Box</div>
+    <div class="crumb">工作区 <span>/</span> <b>夜景人像</b></div>
+    <span class="demo-badge">编辑器方案演示</span>
+    <div class="topbar-spacer"></div>
+    <button class="icon-btn" id="themeBtn" title="切换明暗主题" aria-label="切换明暗主题">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <path d="M13.5 9.2A5.8 5.8 0 0 1 6.8 2.5 5.8 5.8 0 1 0 13.5 9.2Z"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar">
+      <div class="side-block">
+        <div class="side-title">标签</div>
+        <button class="nav-item active" data-filter="__all">
+          <span class="nav-dot" style="background:var(--primary)"></span>全部<span class="count" id="countAll"></span>
+        </button>
+        <button class="nav-item" data-filter="人物">
+          <span class="nav-dot" style="background:var(--green)"></span>人物<span class="count">3</span>
+        </button>
+        <button class="nav-item" data-filter="光影">
+          <span class="nav-dot" style="background:var(--cyan)"></span>光影<span class="count">4</span>
+        </button>
+        <button class="nav-item" data-filter="质量">
+          <span class="nav-dot" style="background:var(--amber)"></span>质量<span class="count">3</span>
+        </button>
+        <button class="nav-item" data-filter="未分类">
+          <span class="nav-dot" style="background:var(--faint)"></span>未分类<span class="count">2</span>
+        </button>
+      </div>
+    </aside>
+
+    <section class="collection">
+      <div class="collection-main">
+        <div class="collection-head">
+          <b id="cardTitle">全部</b>
+          <span id="cardCount"></span>
+          <span class="spacer"></span>
+          <span>单击卡片看详情，+ 添加到编辑器</span>
+        </div>
+        <div class="cards" id="cards"></div>
+      </div>
+      <aside class="detail" id="detail" hidden>
+        <div class="detail-head">
+          <span>提示词详情</span><span class="spacer"></span>
+          <button class="detail-close" id="detailClose" title="关闭详情">×</button>
+        </div>
+        <div class="detail-body" id="detailBody"></div>
+        <div class="detail-actions">
+          <button class="primary" id="detailAdd">添加到编辑器</button>
+          <button id="detailCollapse">收起</button>
+        </div>
+      </aside>
+    </section>
+  </div>
+
+  <div class="dock">
+    <div class="resize" id="resize" title="拖动调整编辑器高度"><span></span></div>
+    <section class="editor" id="editor">
+      <div class="toolbar">
+        <div class="tb-group">
+          <button class="icon-btn" id="undoBtn" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4 2.5 7l3 3"/><path d="M2.5 7h7a4 4 0 0 1 0 8H8"/></svg>
+          </button>
+          <button class="icon-btn" id="redoBtn" title="重做 (Ctrl+Y)" aria-label="重做" disabled>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10.5 4 3 3-3 3"/><path d="M13.5 7h-7a4 4 0 0 0 0 8H8"/></svg>
+          </button>
+          <span class="tb-sep"></span>
+          <button class="icon-btn" id="sourceBtn" title="源码模式" aria-label="源码模式">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5.5 4.5-3 3.5 3 3.5M10.5 4.5l3 3.5-3 3.5"/></svg>
+          </button>
+          <button class="icon-btn" id="copyBtn" title="复制文本" aria-label="复制文本">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 10.5V3.8c0-.4.3-.8.8-.8h6.7"/></svg>
+          </button>
+          <button class="text-btn" id="eolBtn" title="插入换行">EOL</button>
+        </div>
+
+        <div class="add-wrap">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 2.5 2.5"/></svg>
+          <input id="addInput" autocomplete="off" spellcheck="false" placeholder="搜索或添加提示词">
+          <kbd>↵</kbd>
+          <button class="add-btn" id="addBtn">添加</button>
+          <div class="suggest" id="suggest" hidden></div>
+        </div>
+
+        <div class="tb-group tb-right">
+          <div class="seg" id="sideSeg">
+            <button data-side="pos" class="active">正向</button>
+            <button data-side="neg">负向</button>
+          </div>
+          <label class="switch-label" title="复制时移除 LoRA 标签">
+            <span>移除 LoRA</span>
+            <span class="switch"><input type="checkbox" id="loraSwitch"><i></i></span>
+          </label>
+          <button class="lora-btn" id="loraBtn" type="button" title="查看当前方向的 LoRA 使用情况" aria-haspopup="dialog" aria-expanded="false">
+            <span class="lora-dot"></span>LoRA <span class="lora-count" id="loraCount">0</span>
+          </button>
+          <span class="tb-sep"></span>
+          <button class="icon-btn" id="expandBtn" title="展开所有组" aria-label="展开所有组">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5"/></svg>
+          </button>
+          <button class="icon-btn" id="collapseBtn" title="折叠所有组" aria-label="折叠所有组">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2v5H9M2 14V9h5M14 2 9 7M2 14l5-5"/></svg>
+          </button>
+          <button class="icon-btn" id="helpBtn" title="操作说明" aria-label="操作说明">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.8 1.7c-.7.4-1 .8-1 1.6"/><circle cx="8" cy="12" r=".6" fill="currentColor" stroke="none"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap"><div class="canvas" id="canvas"></div></div>
+      <div class="source-wrap" id="sourceWrap" hidden>
+        <div class="source-bar">
+          <span class="pts-badge">PTS v1</span>
+          <span id="sourceStatus">语法检查通过</span>
+          <span class="spacer"></span>
+          <button id="sourceFormatBtn" title="按 PTS 规范语法重写">格式化</button>
+          <button id="sourceCopyBtn">复制源码</button>
+          <button id="sourceStdCopyBtn">复制标准文本</button>
+        </div>
+        <div class="source-editor">
+          <div class="gutter" id="sourceGutter" aria-hidden="true"></div>
+          <textarea id="source" spellcheck="false" wrap="off" aria-label="PTS 源码"></textarea>
+        </div>
+        <div id="sourceError" class="source-error" hidden></div>
+        <div class="source-hint">默认普通标签 · 行尾 <code>{</code> 即组 · 标准文本会移除 disabled 项；复制源码才保留状态。</div>
+      </div>
+
+      <footer class="statusbar">
+        <div class="status-left" id="statusLeft"></div>
+        <div class="status-right" id="statusRight"></div>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<div class="inspector" id="inspector" hidden></div>
+
+<div class="lora-panel" id="loraPanel" hidden role="dialog" aria-label="当前 LoRA">
+  <div class="lora-head">
+    <b>当前 LoRA</b>
+    <span class="summary" id="loraSummary"></span>
+    <button class="lora-close" id="loraClose" type="button" title="关闭">×</button>
+  </div>
+  <div class="lora-list" id="loraList"></div>
+</div>
+
+<div class="help-pop" id="helpPop" hidden>
+  <h4>操作说明</h4>
+  <div><span>单击标签</span><b>选中并打开检查器</b></div>
+  <div><span>Ctrl/Cmd + 单击</span><b>继续多选</b></div>
+  <div><span>双击标签</span><b>原地编辑</b></div>
+  <div><span>拖动标签</span><b>排序 / 移入组</b></div>
+  <div><span>多选拖动</span><b>所选标签作为整体移动</b></div>
+  <div><span>右键标签</span><b>选中并检查</b></div>
+  <div><span>空格</span><b>启用 / 禁用选中</b></div>
+  <div><span>D</span><b>删除选中</b></div>
+  <div><span>G</span><b>建组 / 解组</b></div>
+  <div><span>Q / E</span><b>权重减 / 加 0.1</b></div>
+  <div><span>R</span><b>清除：括号 / LoRA 权重</b></div>
+  <div><span>方向键</span><b>移动选择</b></div>
+  <div><span>Esc</span><b>关闭检查器</b></div>
+  <div><span>权重</span><b>非默认值自动补一层括号</b></div>
+  <div><span>括号</span><b>可叠加多层；清空会重置权重</b></div>
+  <div><span>组权重 / 括号</span><b>统一作用于组内标签</b></div>
+  <div><span>组禁用</span><b>启用后保留原有禁用项</b></div>
+  <div><span>Ctrl + Z / Y</span><b>撤销 / 重做</b></div>
+  <div class="help-sep"></div>
+  <div class="help-label">标签颜色</div>
+  <div class="help-legend">
+    <span><i style="background:var(--green-bg);border-color:var(--green)"></i>已收藏</span>
+    <span><i style="background:var(--purple-bg);border-color:var(--purple)"></i>未收藏</span>
+    <span><i style="background:var(--cyan-bg);border-color:var(--cyan-fg)"></i>LoRA</span>
+    <span><i style="background:var(--amber-bg);border-color:var(--amber-fg)"></i>特殊词</span>
+    <span><i style="background:var(--tag-disabled-bg);border-color:var(--border)"></i>已禁用</span>
+    <span><i style="background:var(--group-bg);border-color:var(--border)"></i>分组</span>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------------------------------------------------------------- helpers
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const escMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => escMap[ch]);
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const round2 = (value) => Math.round(value * 100) / 100;
+  const fmt = (weight) => {
+    const number = Number.parseFloat(weight);
+    return Number.isFinite(number) ? String(round2(number)) : '1';
+  };
+
+  let seq = 0;
+  const newId = () => `t${++seq}`;
+
+  const I = {
+    chev: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>',
+  };
+
+  const SPECIALS = ['BREAK'];
+  const collected = new Set(['1girl', 'cinematic lighting', 'masterpiece', 'best quality', 'depth of field']);
+
+  const POOL = [
+    { text: '1girl', kind: 'mono', translation: '一个女孩', tag: '人物' },
+    { text: 'cinematic lighting', kind: 'mono', translation: '电影级光照', tag: '光影' },
+    { text: 'soft rim light', kind: 'mono', translation: '柔和轮廓光', tag: '光影' },
+    { text: 'depth of field', kind: 'mono', translation: '景深', tag: '光影' },
+    { text: 'volumetric fog', kind: 'mono', translation: '体积雾', tag: '光影' },
+    { text: 'film grain', kind: 'mono', translation: '胶片颗粒', tag: '质量' },
+    { text: 'highly detailed', kind: 'mono', translation: '高细节', tag: '质量' },
+    { text: 'masterpiece', kind: 'mono', translation: '杰作', tag: '质量' },
+    { text: 'best quality', kind: 'mono', translation: '最佳质量', tag: '质量' },
+    { text: 'shallow focus', kind: 'mono', translation: '浅焦', tag: '光影' },
+    { text: 'add_detail', kind: 'lora', translation: 'LoRA · 细节增强', tag: '质量' },
+    { text: 'BREAK', kind: 'special', translation: '特殊分隔词', tag: '未分类' },
+  ];
+
+  const sample = () => [
+    { id: newId(), kind: 'mono', text: '1girl', weight: '1', brackets: [], translation: '一个女孩', disabled: false },
+    { id: newId(), kind: 'mono', text: 'cinematic lighting', weight: '1.2', brackets: ['round'], translation: '电影级光照', disabled: false },
+    { id: newId(), kind: 'lora', text: 'add_detail', weight: '1', brackets: [], translation: '', disabled: false },
+    {
+      id: newId(), kind: 'group', text: 'quality', disabled: false, collapsed: true,
+      subtags: [
+        { id: newId(), kind: 'mono', text: 'masterpiece', weight: '1', brackets: [], translation: '杰作', disabled: false },
+        { id: newId(), kind: 'mono', text: 'best quality', weight: '1.1', brackets: ['round'], translation: '最佳质量', disabled: false },
+      ],
+    },
+    { id: newId(), kind: 'mono', text: 'depth of field', weight: '1', brackets: ['square'], translation: '景深', disabled: true },
+    { id: newId(), kind: 'special', text: 'BREAK', disabled: false },
+    { id: newId(), kind: 'eol', disabled: false },
+    { id: newId(), kind: 'mono', text: 'soft rim light', weight: '1', brackets: [], translation: '', disabled: false },
+  ];
+
+  const sampleNegative = () => [
+    { id: newId(), kind: 'mono', text: 'lowres', weight: '1', brackets: [], translation: '低分辨率', disabled: false },
+    { id: newId(), kind: 'mono', text: 'blurry', weight: '1', brackets: [], translation: '模糊', disabled: false },
+    { id: newId(), kind: 'mono', text: 'bad anatomy', weight: '1.1', brackets: ['round'], translation: '结构错误', disabled: false },
+    { id: newId(), kind: 'mono', text: 'watermark', weight: '1', brackets: [], translation: '水印', disabled: false },
+    { id: newId(), kind: 'special', text: 'BREAK', disabled: false },
+    { id: newId(), kind: 'mono', text: 'low quality', weight: '1', brackets: [], translation: '低质量', disabled: false },
+  ];
+
+  const positiveTags = sample();
+  const negativeTags = sampleNegative();
+  const state = {
+    tags: positiveTags,
+    positiveTags,
+    negativeTags,
+    selectedIds: [],
+    positive: true,
+    removeLora: false,
+    sourceMode: false,
+    search: '',
+    activeSuggestion: -1,
+    dragIds: [],
+    selectedPrompt: null,
+  };
+  let past = [];
+  let future = [];
+  let recent = ['cinematic lighting', 'film grain', 'volumetric fog'];
+
+  // ---------------------------------------------------------------- model utils
+  function walk(list = state.tags, parent = null, out = []) {
+    for (const tag of list) {
+      out.push({ tag, parent });
+      if (tag.kind === 'group') walk(tag.subtags, tag, out);
+    }
+    return out;
+  }
+
+  function findTag(id) {
+    for (const entry of walk()) if (entry.tag.id === id) return entry.tag;
+    return null;
+  }
+
+  function findParent(id, list = state.tags, parent = null) {
+    for (let index = 0; index < list.length; index++) {
+      const tag = list[index];
+      if (tag.id === id) return { list, index, parent };
+      if (tag.kind === 'group') {
+        const found = findParent(id, tag.subtags, tag);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+
+  function bracketChars(tag) {
+    const brackets = tag.brackets || [];
+    const open = brackets.map((b) => (b === 'round' ? '(' : '[')).join('');
+    const close = [...brackets].reverse().map((b) => (b === 'round' ? ')' : ']')).join('');
+    return { open, close };
+  }
+
+  function serializeTag(tag) {
+    if (tag.kind === 'eol') return '\n';
+    if (tag.kind === 'special') return tag.disabled ? `~~${tag.text}~~` : tag.text;
+    if (tag.kind === 'lora') {
+      const weight = tag.weight !== '1' ? `:${fmt(tag.weight)}` : '';
+      const text = `<lora:${tag.text}${weight}>`;
+      return tag.disabled ? `~~${text}~~` : text;
+    }
+    const { open, close } = bracketChars(tag);
+    const weight = tag.weight !== '1' ? `:${fmt(tag.weight)}` : '';
+    const text = `${open}${tag.text}${weight}${close}`;
+    return tag.disabled ? `~~${text}~~` : text;
+  }
+
+  function tokenToTag(raw) {
+    const source = raw.trim();
+    if (!source) return null;
+    let body = source;
+    let disabled = false;
+    if (body.startsWith('~~') && body.endsWith('~~')) {
+      disabled = true;
+      body = body.slice(2, -2).trim();
+    }
+    const lora = body.match(/^<lora:([^:>]+)(?::([\d.]+))?>$/i);
+    if (lora) {
+      return { id: newId(), kind: 'lora', text: lora[1], weight: lora[2] || '1', brackets: [], disabled };
+    }
+    if (SPECIALS.includes(body)) return { id: newId(), kind: 'special', text: body, disabled };
+    let text = body;
+    const brackets = [];
+    while (text.startsWith('(') || text.startsWith('[')) {
+      brackets.push(text[0] === '(' ? 'round' : 'square');
+      text = text.slice(1);
+    }
+    let weight = '1';
+    const weightMatch = text.match(/:([\d.]+)([)\]]*)$/);
+    if (weightMatch) {
+      weight = weightMatch[1];
+      text = text.slice(0, weightMatch.index);
+    }
+    while (text.endsWith(')') || text.endsWith(']')) text = text.slice(0, -1);
+    text = text.trim();
+    if (!text) return null;
+    // Invariant: a non-default weight always carries at least one bracket.
+    if (fmt(weight) !== '1' && brackets.length === 0) brackets.push('round');
+    return { id: newId(), kind: 'mono', text, weight, brackets, translation: '', disabled };
+  }
+
+  class PtsError extends Error {
+    constructor(line, message) {
+      super(message);
+      this.name = 'PtsError';
+      this.line = line;
+    }
+  }
+
+  function q(value) {
+    return JSON.stringify(String(value));
+  }
+
+  function serializePtsTag(tag, indent = '') {
+    if (tag.kind === 'group') {
+      const head = `${indent}${q(tag.text)}${tag.disabled ? ' off' : ''}${tag.collapsed ? ' collapsed' : ''} {`;
+      const children = tag.subtags.map((child) => serializePtsTag(child, `${indent}  `));
+      return [head, ...children, `${indent}}`].join('\n');
+    }
+    if (tag.kind === 'eol') return `${indent}eol${tag.disabled ? ' off' : ''}`;
+    if (tag.kind === 'special') {
+      return `${indent}special ${q(tag.text)}${tag.disabled ? ' off' : ''}`;
+    }
+    if (tag.kind === 'lora') {
+      const weight = tag.weight && tag.weight !== '1' ? ` w=${tag.weight}` : '';
+      return `${indent}lora ${q(tag.text)}${weight}${tag.disabled ? ' off' : ''}`;
+    }
+    let attrs = '';
+    if (tag.weight && tag.weight !== '1') attrs += ` w=${tag.weight}`;
+    if (tag.brackets.length > 0) attrs += ` b=${tag.brackets.join(',')}`;
+    if (tag.translation) attrs += ` t=${q(tag.translation)}`;
+    if (tag.disabled) attrs += ' off';
+    return `${indent}${q(tag.text)}${attrs}`;
+  }
+
+  function serializePts(tags = state.tags, positive = state.positive) {
+    const lines = ['#!pts 1', `# mode: ${positive ? 'positive' : 'negative'}`, ''];
+    for (const tag of tags) lines.push(serializePtsTag(tag));
+    return lines.join('\n') + '\n';
+  }
+
+  function standardTag(tag) {
+    if (tag.disabled) return '';
+    if (tag.kind === 'group') {
+      // 标准 Prompt 文本不包含组标记：组只存在于编辑器/源码状态。
+      return tag.subtags
+        .map((child) => standardTag(child))
+        .filter((value) => value.length > 0)
+        .join(', ');
+    }
+    if (tag.kind === 'lora') {
+      const weight = tag.weight && tag.weight !== '1' ? `:${tag.weight}` : '';
+      return `<lora:${tag.text}${weight}>`;
+    }
+    if (tag.kind === 'special') return tag.text;
+    if (tag.kind === 'eol') return '\n';
+    const { open, close } = bracketChars(tag);
+    const weight = open.length > 0 && tag.weight && tag.weight !== '1' ? `:${tag.weight}` : '';
+    return `${open}${tag.text}${weight}${close}`;
+  }
+
+  function serializeStandard(tags = state.tags, removeLora = false) {
+    const segments = [];
+    for (const tag of tags) {
+      if (tag.disabled) continue;
+      if (removeLora && tag.kind === 'lora') continue;
+      const value = standardTag(tag);
+      if (value === '') continue;
+      if (tag.kind === 'special') {
+        if (segments.length > 0 && segments[segments.length - 1] === ', ') {
+          segments.pop();
+          segments.push(' ');
+        }
+        segments.push(value);
+        segments.push('\n');
+      } else if (tag.kind === 'eol') {
+        segments.push('\n');
+      } else {
+        segments.push(value);
+        segments.push(', ');
+      }
+    }
+    if (segments.length > 0 && segments[segments.length - 1] === ', ') segments.pop();
+    return segments.join('');
+  }
+
+  function readPtsString(line, index, lineNo) {
+    while (index < line.length && /\s/.test(line[index])) index += 1;
+    if (line[index] !== '"') throw new PtsError(lineNo, '此处需要双引号字符串');
+    let escaped = false;
+    for (let i = index + 1; i < line.length; i += 1) {
+      const char = line[i];
+      if (escaped) { escaped = false; continue; }
+      if (char === '\\') { escaped = true; continue; }
+      if (char === '"') {
+        try {
+          return { value: JSON.parse(line.slice(index, i + 1)), next: i + 1 };
+        } catch {
+          throw new PtsError(lineNo, '字符串转义非法');
+        }
+      }
+    }
+    throw new PtsError(lineNo, '字符串未闭合');
+  }
+
+  function parsePtsLine(line, lineNo, inGroup = false) {
+    let index = 0;
+    const skip = () => { while (index < line.length && /\s/.test(line[index])) index += 1; };
+    skip();
+    const keyword = line.slice(index).match(/^(lora|special|eol)\b/);
+    const kind = keyword ? keyword[1] : 'default';
+    if (keyword) index += kind.length;
+    if (inGroup && (kind === 'special' || kind === 'eol')) {
+      throw new PtsError(lineNo, '组内只能使用普通标签或 lora');
+    }
+    skip();
+
+    let text = '';
+    if (kind !== 'eol') {
+      if (line[index] !== '"') {
+        throw new PtsError(lineNo, '默认标签必须以双引号字符串开头；更多类型用 lora / special / eol');
+      }
+      const parsed = readPtsString(line, index, lineNo);
+      text = parsed.value;
+      index = parsed.next;
+    }
+
+    const attrs = { weight: '', brackets: [], disabled: false, translation: '', collapsed: false };
+    const seen = new Set();
+    let groupOpen = false;
+    while (true) {
+      skip();
+      if (index >= line.length) break;
+      if (line[index] === '{') {
+        if (kind !== 'default') throw new PtsError(lineNo, '只有默认标签可以打开组块');
+        if (inGroup) throw new PtsError(lineNo, '组内不能嵌套组');
+        groupOpen = true;
+        index += 1;
+        skip();
+        if (index < line.length) throw new PtsError(lineNo, '组头 { 后不能再有内容');
+        break;
+      }
+      if (line.startsWith('t=', index)) {
+        if (seen.has('t')) throw new PtsError(lineNo, '重复属性 t=');
+        if (kind !== 'default') throw new PtsError(lineNo, 't= 只允许用于普通标签');
+        seen.add('t');
+        index += 2;
+        const parsed = readPtsString(line, index, lineNo);
+        attrs.translation = parsed.value;
+        index = parsed.next;
+        continue;
+      }
+      const start = index;
+      while (index < line.length && !/\s/.test(line[index]) && line[index] !== '{') index += 1;
+      const token = line.slice(start, index);
+      if (!token) continue;
+      if (token === 'off') {
+        if (seen.has('off')) throw new PtsError(lineNo, '重复属性 off');
+        seen.add('off');
+        attrs.disabled = true;
+        continue;
+      }
+      if (token === 'collapsed') {
+        if (seen.has('collapsed')) throw new PtsError(lineNo, '重复属性 collapsed');
+        if (kind !== 'default') throw new PtsError(lineNo, 'collapsed 只允许用于组头');
+        seen.add('collapsed');
+        attrs.collapsed = true;
+        continue;
+      }
+      if (token.startsWith('w=')) {
+        if (seen.has('w')) throw new PtsError(lineNo, '重复属性 w=');
+        if (kind !== 'default' && kind !== 'lora') throw new PtsError(lineNo, 'w= 只允许用于普通标签 / lora');
+        seen.add('w');
+        const value = token.slice(2);
+        if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) {
+          throw new PtsError(lineNo, `w 不是合法数字：${value || '(空)'}`);
+        }
+        attrs.weight = value;
+        continue;
+      }
+      if (token.startsWith('b=')) {
+        if (seen.has('b')) throw new PtsError(lineNo, '重复属性 b=');
+        if (kind !== 'default') throw new PtsError(lineNo, 'b= 只允许用于普通标签');
+        seen.add('b');
+        const value = token.slice(2);
+        if (!value) throw new PtsError(lineNo, 'b= 不能为空');
+        attrs.brackets = value.split(',');
+        for (const bracket of attrs.brackets) {
+          if (bracket !== 'round' && bracket !== 'square') throw new PtsError(lineNo, `未知括号类型：${bracket}`);
+        }
+        continue;
+      }
+      throw new PtsError(lineNo, `未知属性：${token}`);
+    }
+
+    if (groupOpen) {
+      if (seen.has('w') || seen.has('b') || seen.has('t')) throw new PtsError(lineNo, '组只允许 off / collapsed 属性');
+    } else if (seen.has('collapsed')) {
+      throw new PtsError(lineNo, 'collapsed 只允许用于组头');
+    } else if (kind === 'special' || kind === 'eol') {
+      if (seen.has('w') || seen.has('b') || seen.has('t')) throw new PtsError(lineNo, `${kind} 只允许 off 属性`);
+    } else if (kind === 'lora') {
+      if (seen.has('b') || seen.has('t')) throw new PtsError(lineNo, 'lora 只允许 w= 和 off');
+    }
+
+    let tag;
+    if (kind === 'default') {
+      if (groupOpen) {
+        tag = { id: newId(), kind: 'group', text, disabled: attrs.disabled, collapsed: attrs.collapsed, subtags: [] };
+      } else {
+        tag = {
+          id: newId(), kind: 'mono', text, translation: attrs.translation,
+          weight: attrs.weight || '1', brackets: attrs.brackets, disabled: attrs.disabled,
+        };
+      }
+    } else if (kind === 'lora') {
+      tag = { id: newId(), kind: 'lora', text, weight: attrs.weight || '1', disabled: attrs.disabled };
+    } else if (kind === 'special') {
+      tag = { id: newId(), kind: 'special', text, disabled: attrs.disabled };
+    } else {
+      tag = { id: newId(), kind: 'eol', disabled: attrs.disabled };
+    }
+    return { tag, groupOpen };
+  }
+
+  function parsePts(source) {
+    const lines = source.split(/\r?\n/);
+    const tags = [];
+    let mode = state.positive ? 'positive' : 'negative';
+    let sawTag = false;
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      const lineNo = i + 1;
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('#!pts')) {
+        if (!/^#!pts\s+1\s*$/.test(trimmed)) throw new PtsError(lineNo, '版本头格式应为 #!pts 1');
+        continue;
+      }
+      if (trimmed.startsWith('# mode:')) {
+        const value = trimmed.slice('# mode:'.length).trim();
+        if (value !== 'positive' && value !== 'negative') throw new PtsError(lineNo, 'mode 只能是 positive 或 negative');
+        mode = value;
+        continue;
+      }
+      if (trimmed.startsWith('#')) continue;
+      if (trimmed === '}') throw new PtsError(lineNo, '多余的组块结束 }');
+      const parsed = parsePtsLine(line, lineNo, false);
+      if (parsed.groupOpen) {
+        const group = parsed.tag;
+        let closed = false;
+        for (i = i + 1; i < lines.length; i += 1) {
+          const childLine = lines[i];
+          const childNo = i + 1;
+          const childTrimmed = childLine.trim();
+          if (!childTrimmed || childTrimmed.startsWith('#')) continue;
+          if (childTrimmed === '}') { closed = true; break; }
+          const child = parsePtsLine(childLine, childNo, true);
+          group.subtags.push(child.tag);
+        }
+        if (!closed) throw new PtsError(lineNo, `组 "${group.text}" 未闭合`);
+        tags.push(group);
+        continue;
+      }
+      tags.push(parsed.tag);
+      sawTag = true;
+    }
+    return { tags, mode };
+  }
+
+  function loraWeight() {
+    return walk()
+      .map((entry) => entry.tag)
+      .filter((tag) => tag.kind === 'lora')
+      .reduce((sum, tag) => sum + (Number.parseFloat(tag.weight) || 1), 0);
+  }
+
+  let loraPanelOpen = false;
+
+  function loraEntries() {
+    return walk()
+      .filter((entry) => entry.tag.kind === 'lora')
+      .map((entry) => {
+        const groupDisabled = Boolean(entry.parent?.disabled);
+        return {
+          tag: entry.tag,
+          parent: entry.parent,
+          groupDisabled,
+          effective: !entry.tag.disabled && !groupDisabled,
+        };
+      });
+  }
+
+  function loraStatus(entry) {
+    if (entry.tag.disabled) return '自身禁用';
+    if (entry.groupDisabled) return '组禁用';
+    return '生效';
+  }
+
+  function renderLoraBadge() {
+    const entries = loraEntries();
+    const enabled = entries.filter((entry) => entry.effective).length;
+    $('#loraCount').textContent = entries.length > 0 ? `${enabled}/${entries.length}` : '0';
+  }
+
+  function positionLoraPanel() {
+    const panel = $('#loraPanel');
+    const button = $('#loraBtn');
+    if (panel.hidden || !button) return;
+    const rect = button.getBoundingClientRect();
+    const width = 320;
+    const left = Math.min(Math.max(8, rect.right - width), window.innerWidth - width - 8);
+    const top = Math.min(rect.bottom + 6, window.innerHeight - 16 - Math.min(panel.offsetHeight || 0, 360));
+    panel.style.left = `${left}px`;
+    panel.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function renderLoraPanel() {
+    if (!loraPanelOpen) return;
+    const entries = loraEntries();
+    const enabled = entries.filter((entry) => entry.effective);
+    const effectiveWeight = enabled.reduce((sum, entry) => sum + (Number.parseFloat(entry.tag.weight) || 1), 0);
+    const totalWeight = entries.reduce((sum, entry) => sum + (Number.parseFloat(entry.tag.weight) || 1), 0);
+    const summary = entries.length > 0
+      ? `生效 ${enabled.length}/${entries.length} · 权重和 ${effectiveWeight.toFixed(2)}${enabled.length !== entries.length ? ` / 全部 ${totalWeight.toFixed(2)}` : ''}`
+      : '当前方向没有 LoRA';
+    $('#loraSummary').textContent = summary;
+    $('#loraList').innerHTML = entries.length > 0
+      ? entries.map((entry) => {
+          const meta = `${entry.parent ? `组 ${esc(entry.parent.text)}` : '顶层'} · ${entry.effective ? '参与标准文本' : '不参与标准文本'}`;
+          return `<div class="lora-row${entry.effective ? '' : ' off'}">
+            <div class="lora-main">
+              <div class="lora-name"><span>${esc(entry.tag.text)}</span><span class="lora-weight">x${fmt(entry.tag.weight)}</span></div>
+              <div class="lora-meta">${meta}</div>
+            </div>
+            <span class="lora-status${entry.effective ? '' : ' off'}">${loraStatus(entry)}</span>
+          </div>`;
+        }).join('')
+      : '<div class="lora-empty">当前方向没有 LoRA。添加 LoRA 后会在这里列出。</div>';
+    positionLoraPanel();
+  }
+
+  function openLoraPanel() {
+    loraPanelOpen = true;
+    const panel = $('#loraPanel');
+    panel.hidden = false;
+    $('#loraBtn').classList.add('active');
+    $('#loraBtn').setAttribute('aria-expanded', 'true');
+    renderLoraPanel();
+    positionLoraPanel();
+  }
+
+  function closeLoraPanel() {
+    loraPanelOpen = false;
+    $('#loraPanel').hidden = true;
+    $('#loraBtn').classList.remove('active');
+    $('#loraBtn').setAttribute('aria-expanded', 'false');
+  }
+
+  // ---------------------------------------------------------------- history
+  function pushHistory() {
+    past.push(clone(state.tags));
+    if (past.length > 30) past.shift();
+    future = [];
+    updateHistoryButtons();
+  }
+
+  function syncCurrentSide() {
+    if (state.positive) state.positiveTags = state.tags;
+    else state.negativeTags = state.tags;
+  }
+
+  function undo() {
+    if (state.sourceMode || past.length === 0) return;
+    future.push(clone(state.tags));
+    state.tags = past.pop();
+    state.selectedIds = [];
+    syncCurrentSide();
+    render();
+  }
+
+  function redo() {
+    if (state.sourceMode || future.length === 0) return;
+    past.push(clone(state.tags));
+    state.tags = future.pop();
+    state.selectedIds = [];
+    syncCurrentSide();
+    render();
+  }
+
+  function updateHistoryButtons() {
+    $('#undoBtn').disabled = state.sourceMode || past.length === 0;
+    $('#redoBtn').disabled = state.sourceMode || future.length === 0;
+  }
+
+  // ---------------------------------------------------------------- rendering
+  const canvas = $('#canvas');
+  const canvasWrap = $('#canvasWrap');
+  const inspector = $('#inspector');
+  let pendingReselect = null;
+
+  function highlight(text) {
+    const raw = esc(text);
+    const query = state.search.trim();
+    if (!query) return raw;
+    const needle = esc(query).toLowerCase();
+    const lower = raw.toLowerCase();
+    let out = '';
+    let index = 0;
+    let guard = 0;
+    while (guard++ < 40) {
+      const found = lower.indexOf(needle, index);
+      if (found === -1) {
+        out += raw.slice(index);
+        break;
+      }
+      out += raw.slice(index, found) + '<mark>' + raw.slice(found, found + needle.length) + '</mark>';
+      index = found + needle.length;
+    }
+    return out;
+  }
+
+  function semanticLabel(tag, forcedDisabled = false) {
+    if (tag.disabled) return '已禁用';
+    if (forcedDisabled) return '组已禁用';
+    if (tag.kind === 'group') return '分组';
+    if (tag.kind === 'eol') return '换行';
+    if (tag.kind === 'special') return '特殊词';
+    if (tag.kind === 'lora') return 'LoRA';
+    return collected.has(tag.text) ? '已收藏' : '未收藏';
+  }
+
+  function tagTip(tag, forcedDisabled = false) {
+    return `${semanticLabel(tag, forcedDisabled)} · ${serializeTag(tag).replace(/\n/g, 'EOL')}`;
+  }
+
+  function renderChip(tag, forcedDisabled = false) {
+    const selected = state.selectedIds.includes(tag.id) ? ' selected' : '';
+    const disabled = tag.disabled || forcedDisabled;
+    if (tag.kind === 'eol') {
+      return `<div class="chip eol${selected}" data-id="${tag.id}" draggable="true" title="${esc(tagTip(tag))}">
+        <span class="grip"></span><span class="label">EOL</span>
+      </div>`;
+    }
+    if (tag.kind === 'special') {
+      return `<div class="chip special ${disabled ? 'disabled' : ''}${selected}" data-id="${tag.id}" draggable="true" title="${esc(tagTip(tag, forcedDisabled))}">
+        <span class="grip"></span><span class="kind-glyph">*</span><span class="label">${highlight(tag.text)}</span>
+      </div>`;
+    }
+    const isLora = tag.kind === 'lora';
+    const cls = disabled ? 'disabled' : isLora ? 'lora' : collected.has(tag.text) ? 'collected' : 'new';
+    const { open, close } = bracketChars(tag);
+    const weight = fmt(tag.weight) !== '1' ? `<span class="weight">x${fmt(tag.weight)}</span>` : '';
+    return `<div class="chip ${cls}${selected}" data-id="${tag.id}" draggable="true" title="${esc(tagTip(tag, forcedDisabled))}">
+      <span class="grip"></span>
+      ${open ? `<span class="br">${esc(open)}</span>` : ''}
+      ${isLora ? '<span class="kind-glyph">L</span>' : ''}
+      <span class="label">${highlight(tag.text)}</span>
+      ${weight}
+      ${close ? `<span class="br">${esc(close)}</span>` : ''}
+    </div>`;
+  }
+
+  function renderGroup(group) {
+    const selected = state.selectedIds.includes(group.id) ? ' selected' : '';
+    const head = `<div class="group-head" draggable="true" data-id="${group.id}" title="${esc(`${group.disabled ? '组已禁用' : '分组'} · ${group.text}`)}">
+      <button class="chev ${group.collapsed ? '' : 'open'}" data-act="toggle" title="${group.collapsed ? '展开' : '折叠'}">${I.chev}</button>
+      <span class="grip"></span>
+      <span class="group-title">${highlight(group.text)}</span>
+      <span class="group-count">${group.subtags.length}</span>
+    </div>`;
+    const body = `<div class="group-body" data-group="${group.id}">${
+      group.subtags.length ? group.subtags.map((sub) => renderChip(sub, group.disabled)).join('') : '<span class="empty-child">拖入标签</span>'
+    }</div>`;
+    return `<div class="group ${group.collapsed ? 'collapsed' : ''} ${group.disabled ? 'disabled' : ''}${selected}" data-id="${group.id}">
+      ${head}${body}
+    </div>`;
+  }
+
+  function renderCanvas() {
+    if (state.tags.length === 0) {
+      canvas.innerHTML = '<div class="empty-state">点击下方输入框或右侧提示词卡片添加标签</div>';
+      return;
+    }
+    canvas.innerHTML = state.tags.map((tag) => (tag.kind === 'group' ? renderGroup(tag) : renderChip(tag))).join('');
+  }
+
+  function renderStatus() {
+    const entries = walk();
+    const labels = entries.length;
+    const selected = state.selectedIds.length === 1 ? findTag(state.selectedIds[0]) : null;
+    const selectedLabel =
+      state.selectedIds.length > 1
+        ? `已选 <b>${state.selectedIds.length}</b> 个`
+        : selected
+          ? `已选：<b>${esc(selected.text)}</b>`
+          : '未选择';
+    $('#statusLeft').innerHTML = `
+      <span class="status-dot ${state.positive ? '' : 'neg'}"></span>
+      ${state.positive ? '正向' : '负向'}
+      <span class="status-sep">/</span>
+      ${state.tags.length} 个顶层 <span class="status-sep">/</span> ${labels} 个标签
+      <span class="status-sep">/</span>
+      LoRA 权重和 ${loraWeight().toFixed(2)}
+    `;
+    $('#statusRight').innerHTML = `
+      <span>${selectedLabel}</span>
+      <span class="hint"><kbd>Ctrl</kbd> 多选 <kbd>空格</kbd> 禁用 <kbd>D</kbd> 删除 <kbd>R</kbd> 清除 <kbd>Q</kbd>/<kbd>E</kbd> 权重</span>
+    `;
+  }
+
+  function render() {
+    state.selectedIds = state.selectedIds.filter((id) => findTag(id));
+    document.querySelector('.app').classList.toggle('source-mode', state.sourceMode);
+    canvasWrap.hidden = state.sourceMode;
+    $('#sourceWrap').hidden = !state.sourceMode;
+    if (!state.sourceMode) renderCanvas();
+    renderStatus();
+    updateHistoryButtons();
+    if (state.sourceMode) {
+      inspector.hidden = true;
+      syncSourceGutter();
+      closeLoraPanel();
+    } else if (state.selectedIds.length > 0) {
+      renderInspector();
+    } else {
+      inspector.hidden = true;
+    }
+    renderLoraBadge();
+    if (loraPanelOpen) renderLoraPanel();
+  }
+
+  function applySelectionClasses() {
+    $$('.chip.selected, .group.selected', canvas).forEach((element) => element.classList.remove('selected'));
+    for (const id of state.selectedIds) {
+      const chip = canvas.querySelector(`.chip[data-id="${id}"]`);
+      const head = canvas.querySelector(`.group-head[data-id="${id}"]`);
+      const host = chip || (head ? head.closest('.group') : null);
+      if (host) host.classList.add('selected');
+    }
+  }
+
+  function syncSelection() {
+    state.selectedIds = state.selectedIds.filter((id) => findTag(id));
+    applySelectionClasses();
+    if (state.selectedIds.length > 0) renderInspector();
+    else inspector.hidden = true;
+    renderStatus();
+  }
+
+  function selectTag(id) {
+    const tag = id ? findTag(id) : null;
+    state.selectedIds = tag ? [id] : [];
+    syncSelection();
+  }
+
+  function toggleSelect(id) {
+    if (!findTag(id)) return;
+    const index = state.selectedIds.indexOf(id);
+    if (index >= 0) state.selectedIds.splice(index, 1);
+    else state.selectedIds.push(id);
+    syncSelection();
+  }
+
+  function clearSelection() {
+    state.selectedIds = [];
+    syncSelection();
+  }
+
+  // ---------------------------------------------------------------- multi selection
+  function selectedTags() {
+    return state.selectedIds.map((id) => findTag(id)).filter(Boolean);
+  }
+
+  function effectiveDisabled(tag) {
+    const parent = findParent(tag.id)?.parent;
+    return Boolean(tag.disabled || (parent && parent.disabled));
+  }
+
+  function topMostSelected() {
+    const selected = new Set(state.selectedIds);
+    return selectedTags().filter((tag) => {
+      let parent = findParent(tag.id)?.parent;
+      while (parent) {
+        if (selected.has(parent.id)) return false;
+        parent = findParent(parent.id)?.parent;
+      }
+      return true;
+    });
+  }
+
+  function collectWeightTags(tag, out) {
+    if (tag.kind === 'group') {
+      for (const sub of tag.subtags) collectWeightTags(sub, out);
+    } else if (tag.kind === 'mono' || tag.kind === 'lora') {
+      out.push(tag);
+    }
+    return out;
+  }
+
+  function selectedWeightTags() {
+    const out = [];
+    for (const tag of topMostSelected()) collectWeightTags(tag, out);
+    return out;
+  }
+
+  function selectedMonoTags() {
+    return selectedWeightTags().filter((tag) => tag.kind === 'mono');
+  }
+
+  function groupableSelection() {
+    return selectedTags().filter((tag) => {
+      const parent = findParent(tag.id)?.parent;
+      return !parent && (tag.kind === 'mono' || tag.kind === 'lora');
+    });
+  }
+
+  function renderMultiInspector() {
+    const tags = selectedTags();
+    if (tags.length < 2) {
+      state.selectedIds = tags.map((tag) => tag.id);
+      if (tags.length === 1) renderInspector();
+      else inspector.hidden = true;
+      return;
+    }
+    const kindNames = { mono: '普通', lora: 'LoRA', special: '特殊', eol: 'EOL', group: '组' };
+    const counts = {};
+    for (const tag of tags) counts[tag.kind] = (counts[tag.kind] || 0) + 1;
+    const summary = Object.entries(counts)
+      .map(([kind, count]) => `${kindNames[kind] || kind} ${count}`)
+      .join(' · ');
+    const weightTags = selectedWeightTags();
+    const monos = weightTags.filter((tag) => tag.kind === 'mono');
+    const groupable = groupableSelection();
+    const uniformWeight =
+      weightTags.length > 0 && weightTags.every((tag) => fmt(tag.weight) === fmt(weightTags[0].weight))
+        ? fmt(weightTags[0].weight)
+        : '';
+    const disabledCount = tags.filter(effectiveDisabled).length;
+    const allDisabled = disabledCount === tags.length;
+    const mixed = disabledCount > 0 && !allDisabled;
+    const canDisable = tags.some((tag) => tag.kind !== 'eol');
+    const canGroup = groupable.length >= 2;
+    const onlyLoras = weightTags.length > 0 && weightTags.every((tag) => tag.kind === 'lora');
+    const hintParts = ['<kbd>Ctrl</kbd>+单击 继续多选'];
+    if (weightTags.length > 0) hintParts.push('<kbd>R</kbd> 清除');
+    if (groupable.length > 0) hintParts.push('<kbd>G</kbd> 建组');
+    hintParts.push('<kbd>D</kbd> 删除');
+    if (canDisable) hintParts.push('<kbd>空格</kbd> 禁用');
+    const hintText = hintParts.join(' · ');
+    inspector.hidden = false;
+    inspector.innerHTML = `
+      <div class="insp-head">
+        <span class="kind-dot multi"></span>
+        <span class="multi-title">多选 ${tags.length} 个</span>
+        <button class="insp-close" data-i="close" title="取消选择">×</button>
+      </div>
+      <div class="insp-row"><label>范围</label><span class="trans-text">${summary}</span></div>
+      ${weightTags.length ? `
+      <div class="insp-row">
+        <label>权重</label>
+        <button class="step" data-i="mw-minus" title="选中项统一减轻 0.1">−</button>
+        <input class="weight-val" id="multiWeightVal" type="text" inputmode="decimal" value="${uniformWeight}" placeholder="混合" title="统一设为 0–2；非默认值自动补括号" aria-label="统一权重数值">
+        <button class="step" data-i="mw-plus" title="选中项统一加重 0.1">+</button>
+        <button class="link" data-i="mw-reset" title="${onlyLoras ? '清除 LoRA 权重（与重置合并）' : '选中项权重重置为 1，保留括号'}">${onlyLoras ? '清除' : '重置'}</button>
+      </div>` : ''}
+      ${monos.length ? `
+      <div class="insp-row">
+        <label>括号</label>
+        <div class="seg small">
+          <button data-i="mb-round" title="选中普通标签叠加圆括号">+ ( )</button>
+          <button data-i="mb-square" title="选中普通标签叠加方括号">+ [ ]</button>
+          <button data-i="mb-pop" title="选中普通标签移除最外层">− 一层</button>
+          <button data-i="mb-clear" title="清除选中括号；LoRA 仅清除权重">清除</button>
+        </div>
+      </div>` : ''}
+      <div class="insp-row">
+        <label>禁用</label>
+        <label class="switch"><input type="checkbox" id="multiDisable" ${allDisabled ? 'checked' : ''} ${canDisable ? '' : 'disabled'}><i></i></label>
+        <span class="trans-text">${allDisabled ? '全部禁用' : mixed ? '部分禁用' : '全部启用'}</span>
+      </div>
+      <div class="insp-actions">
+        ${groupable.length ? `<button data-i="mgroup" ${canGroup ? '' : 'disabled'} title="${canGroup ? '将选中普通标签 / LoRA 合并为一个组' : '至少需要 2 个顶层普通标签或 LoRA'}">建组</button>` : ''}
+        <button data-i="mdelete" class="danger">删除</button>
+      </div>
+      <div class="insp-hint">${hintText}</div>
+    `;
+    const multiSwitch = $('#multiDisable', inspector);
+    if (multiSwitch) {
+      multiSwitch.indeterminate = mixed;
+      multiSwitch.addEventListener('change', () => setSelectedDisabled(multiSwitch.checked));
+    }
+    const weightInput = $('#multiWeightVal', inspector);
+    if (weightInput) {
+      const restore = () => {
+        weightInput.value = uniformWeight;
+      };
+      weightInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          weightInput.blur();
+        } else if (event.key === 'Escape') {
+          restore();
+          weightInput.blur();
+        }
+      });
+      weightInput.addEventListener('blur', () => {
+        const parsed = Number.parseFloat(weightInput.value.replace(',', '.'));
+        if (!Number.isFinite(parsed)) {
+          restore();
+          return;
+        }
+        setSelectedWeight(fmt(clamp(parsed, 0, 2)));
+      });
+    }
+    $('[data-i="close"]', inspector)?.addEventListener('click', clearSelection);
+    $('[data-i="mw-minus"]', inspector)?.addEventListener('click', () => adjustSelectedWeight(-0.1));
+    $('[data-i="mw-plus"]', inspector)?.addEventListener('click', () => adjustSelectedWeight(0.1));
+    $('[data-i="mw-reset"]', inspector)?.addEventListener('click', () => resetSelectedWeight());
+    $('[data-i="mb-round"]', inspector)?.addEventListener('click', () => addSelectedBracket('round'));
+    $('[data-i="mb-square"]', inspector)?.addEventListener('click', () => addSelectedBracket('square'));
+    $('[data-i="mb-pop"]', inspector)?.addEventListener('click', () => popSelectedBracket());
+    $('[data-i="mb-clear"]', inspector)?.addEventListener('click', () => clearSelectedBrackets());
+    $('[data-i="mgroup"]', inspector)?.addEventListener('click', () => groupSelected());
+    $('[data-i="mdelete"]', inspector)?.addEventListener('click', () => deleteSelected());
+    requestAnimationFrame(positionInspector);
+  }
+
+  function adjustSelectedWeight(delta) {
+    const targets = selectedWeightTags();
+    if (targets.length === 0) return;
+    pushHistory();
+    for (const tag of targets) {
+      const current = Number.parseFloat(tag.weight) || 1;
+      setWeight(tag, round2(current + delta));
+    }
+    render();
+    toast(`已调整 ${targets.length} 个标签的权重`);
+  }
+
+  function setSelectedWeight(weight) {
+    const targets = selectedWeightTags();
+    if (targets.length === 0) return;
+    const next = fmt(weight);
+    if (targets.every((tag) => fmt(tag.weight) === next)) return;
+    pushHistory();
+    for (const tag of targets) setWeight(tag, next);
+    render();
+    toast(`已将 ${targets.length} 个标签权重设为 ${next}`);
+  }
+
+  function tagWeightIsDefault(tag) {
+    if (tag.kind === 'mono' || tag.kind === 'lora') return fmt(tag.weight) === '1';
+    return true;
+  }
+
+  function resetSelectedWeight() {
+    const targets = selectedWeightTags();
+    if (targets.length === 0) return;
+    if (targets.every(tagWeightIsDefault)) {
+      toast('选中项权重已是默认值');
+      return;
+    }
+    pushHistory();
+    for (const tag of targets) tag.weight = '1';
+    render();
+    toast(
+      targets.every((tag) => tag.kind === 'lora')
+        ? '已清除选中 LoRA 权重'
+        : '已重置选中项权重，括号保留',
+    );
+  }
+
+  function addSelectedBracket(bracket) {
+    const targets = selectedMonoTags();
+    if (targets.length === 0) return;
+    pushHistory();
+    for (const tag of targets) tag.brackets.unshift(bracket);
+    render();
+    toast(`已为 ${targets.length} 个普通标签叠加括号`);
+  }
+
+  function popSelectedBracket() {
+    const targets = selectedMonoTags().filter((tag) => tag.brackets.length > 0);
+    if (targets.length === 0) {
+      toast('选中项没有可移除的括号');
+      return;
+    }
+    pushHistory();
+    for (const tag of targets) {
+      tag.brackets.shift();
+      if (tag.brackets.length === 0 && fmt(tag.weight) !== '1') tag.weight = '1';
+    }
+    render();
+    toast(`已移除 ${targets.length} 个标签的一层括号`);
+  }
+
+  function clearSelectedBrackets() {
+    const weights = selectedWeightTags();
+    const monoTargets = weights.filter(
+      (tag) => tag.kind === 'mono' && (tag.brackets.length > 0 || fmt(tag.weight) !== '1'),
+    );
+    const loraTargets = weights.filter(
+      (tag) => tag.kind === 'lora' && fmt(tag.weight) !== '1',
+    );
+    if (monoTargets.length === 0 && loraTargets.length === 0) {
+      toast(weights.length > 0 ? '选中项没有可清除的内容' : '选中项不支持清除操作');
+      return;
+    }
+    pushHistory();
+    for (const tag of monoTargets) {
+      tag.brackets = [];
+      if (fmt(tag.weight) !== '1') tag.weight = '1';
+    }
+    for (const tag of loraTargets) tag.weight = '1';
+    render();
+    toast(
+      monoTargets.length > 0 && loraTargets.length > 0
+        ? '已清除括号，并清除 LoRA 权重'
+        : monoTargets.length > 0
+          ? '已清除选中项括号，相关权重同时重置'
+          : '已清除 LoRA 权重',
+    );
+  }
+
+  function setSelectedDisabled(target) {
+    const targets = topMostSelected();
+    if (targets.length === 0) return;
+    pushHistory();
+    for (const tag of targets) {
+      if (tag.kind === 'group') tag.disabled = target;
+      else if (tag.kind !== 'eol') tag.disabled = target;
+    }
+    render();
+    toast(target ? '已禁用选中标签' : '已启用选中标签');
+  }
+
+  function groupSelected() {
+    const eligible = groupableSelection();
+    if (eligible.length < 2) {
+      toast('至少需要 2 个顶层普通标签或 LoRA');
+      return;
+    }
+    const selectedSet = new Set(eligible.map((tag) => tag.id));
+    const ordered = state.tags.filter((tag) => selectedSet.has(tag.id));
+    const firstIndex = state.tags.findIndex((tag) => selectedSet.has(tag.id));
+    if (firstIndex < 0 || ordered.length < 2) return;
+    const remaining = state.selectedIds.filter((id) => !selectedSet.has(id));
+    pushHistory();
+    state.tags = state.tags.filter((tag) => !selectedSet.has(tag.id));
+    const group = {
+      id: newId(),
+      kind: 'group',
+      text: 'new group',
+      disabled: false,
+      collapsed: false,
+      subtags: ordered,
+    };
+    state.tags.splice(firstIndex, 0, group);
+    state.selectedIds = [group.id, ...remaining];
+    render();
+    toast(
+      `已将 ${ordered.length} 个标签建组${remaining.length > 0 ? `，${remaining.length} 个其他标签未参与` : '，按 G 可解组'}`,
+    );
+  }
+
+  function deleteSelected() {
+    if (state.selectedIds.length === 0) return;
+    const ids = new Set(state.selectedIds);
+    let removed = 0;
+    const remove = (list) => {
+      for (let index = list.length - 1; index >= 0; index--) {
+        const tag = list[index];
+        if (ids.has(tag.id)) {
+          list.splice(index, 1);
+          removed++;
+        } else if (tag.kind === 'group') {
+          remove(tag.subtags);
+        }
+      }
+    };
+    pushHistory();
+    remove(state.tags);
+    state.selectedIds = [];
+    render();
+    toast(`已删除 ${removed} 个标签`);
+  }
+
+  // ---------------------------------------------------------------- inspector
+  function renderInspector() {
+    if (state.selectedIds.length > 1) {
+      renderMultiInspector();
+      return;
+    }
+    const tag = findTag(state.selectedIds[0]);
+    if (!tag) {
+      inspector.hidden = true;
+      return;
+    }
+    inspector.hidden = false;
+    if (tag.kind === 'group') {
+      const adjustable = tag.subtags.filter((sub) => sub.kind === 'mono' || sub.kind === 'lora');
+      const monos = tag.subtags.filter((sub) => sub.kind === 'mono');
+      inspector.innerHTML = `
+        <div class="insp-head">
+          <span class="kind-dot group"></span>
+          <input id="inspTitle" value="${esc(tag.text)}" spellcheck="false" aria-label="组名称">
+          <button class="insp-close" data-i="close" title="关闭">×</button>
+        </div>
+        <div class="insp-row"><label>子标签</label><span class="trans-text">${adjustable.length} 个可调 · ${monos.length} 个普通</span></div>
+        <div class="insp-row">
+          <label>权重</label>
+          <button class="step" data-i="gw-minus" title="组内全部减轻 0.1">−</button>
+          <button class="step" data-i="gw-plus" title="组内全部加重 0.1">+</button>
+          <button class="link" data-i="gw-reset" title="组内全部重置为 1，保留括号">重置</button>
+          <span class="trans-text">统一 ${adjustable.length} 个</span>
+        </div>
+        <div class="insp-row">
+          <label>括号</label>
+          <div class="seg small">
+            <button data-i="gb-round" ${monos.length ? '' : 'disabled'} title="组内普通标签叠加圆括号">+ ( )</button>
+            <button data-i="gb-square" ${monos.length ? '' : 'disabled'} title="组内普通标签叠加方括号">+ [ ]</button>
+            <button data-i="gb-pop" ${monos.length ? '' : 'disabled'} title="组内普通标签移除最外层">− 一层</button>
+            <button data-i="gb-clear" ${monos.length ? '' : 'disabled'} title="组内普通标签清除括号并重置权重">清除</button>
+          </div>
+        </div>
+        <div class="insp-row br-preview"><label></label><span class="br-stack">作用于 ${monos.length} 个普通标签；LoRA 仅参与权重</span></div>
+        <div class="insp-row">
+          <label>折叠</label>
+          <label class="switch"><input type="checkbox" id="inspCollapse" ${tag.collapsed ? 'checked' : ''}><i></i></label>
+          <span class="trans-text">${tag.collapsed ? '已折叠' : '展开中'}</span>
+        </div>
+        <div class="insp-actions">
+          <button data-i="disable">${tag.disabled ? '启用' : '禁用'}</button>
+          <button data-i="ungroup">解组</button>
+          <button data-i="delete" class="danger">删除</button>
+        </div>
+        <div class="insp-hint">${tag.disabled ? '组已禁用；启用后恢复子标签原有禁用状态' : '统一操作只作用于本组；拖动组头可排序'}</div>
+      `;
+    } else if (tag.kind === 'special' || tag.kind === 'eol') {
+      inspector.innerHTML = `
+        <div class="insp-head">
+          <span class="kind-dot ${tag.kind}"></span>
+          <input id="inspTitle" value="${esc(tag.kind === 'eol' ? 'EOL' : tag.text)}" spellcheck="false" ${tag.kind === 'eol' ? 'disabled' : ''}>
+          <button class="insp-close" data-i="close" title="关闭">×</button>
+        </div>
+        <div class="insp-row"><label>类型</label><span class="trans-text">${tag.kind === 'eol' ? '换行符' : '特殊词，保持原样输出'}</span></div>
+        <div class="insp-actions">
+          ${tag.kind === 'special' ? `<button data-i="disable">${tag.disabled ? '启用' : '禁用'}</button>` : ''}
+          <button data-i="delete" class="danger">删除</button>
+        </div>
+        <div class="insp-hint">${tag.kind === 'eol' ? 'EOL 不可编辑或加权；D 删除' : '空格 禁用 · D 删除'}</div>
+      `;
+    } else {
+      const weight = fmt(tag.weight);
+      const pair = tag.kind === 'mono' ? bracketChars(tag) : null;
+      const translation = tag.translation
+        ? `<div class="insp-row"><label>译</label><span class="trans-text" title="${esc(tag.translation)}">${esc(tag.translation)}</span></div>`
+        : tag.kind === 'mono'
+          ? `<div class="insp-row"><label>译</label><button class="link" data-i="translate">AI 翻译</button></div>`
+          : '<div class="insp-row"><label>译</label><span class="trans-text">LoRA 无翻译</span></div>';
+      inspector.innerHTML = `
+        <div class="insp-head">
+          <span class="kind-dot ${tag.kind}"></span>
+          <input id="inspTitle" value="${esc(tag.text)}" spellcheck="false" aria-label="标签文本">
+          <button class="insp-close" data-i="close" title="关闭">×</button>
+        </div>
+        <div class="insp-row">
+          <label>权重</label>
+          <button class="step" data-i="w-minus" title="减轻 0.1">−</button>
+          <input type="range" id="inspWeightRange" min="0" max="2" step="0.05" value="${weight}" aria-label="权重">
+          <button class="step" data-i="w-plus" title="加重 0.1">+</button>
+          <input class="weight-val" id="inspWeightVal" type="text" inputmode="decimal" value="${weight}" title="可直接输入 0–2 的权重；非默认权重会自动补一层括号" aria-label="权重数值">
+          ${tag.kind === 'lora'
+            ? '<button class="link" data-i="w-reset" title="清除 LoRA 权重（与重置合并）">清除</button>'
+            : '<button class="step" data-i="w-reset" title="重置权重（保留括号）">↺</button>'}
+        </div>
+        ${tag.kind === 'mono' ? `
+        <div class="insp-row">
+          <label>括号</label>
+          <div class="seg small">
+            <button data-i="br-round" title="叠加一层圆括号">+ ( )</button>
+            <button data-i="br-square" title="叠加一层方括号">+ [ ]</button>
+            <button data-i="br-pop" title="移除最外层括号">− 一层</button>
+            <button data-i="br-clear" title="清除全部括号并重置权重">清除</button>
+          </div>
+        </div>
+        <div class="insp-row br-preview">
+          <label></label>
+          <span class="br-stack">当前 ${pair.open || '—'}${pair.close} · ${tag.brackets.length} 层</span>
+        </div>` : ''}
+        ${translation}
+        <div class="insp-actions">
+          <button data-i="disable">${tag.disabled ? '启用' : '禁用'}</button>
+          <button data-i="group">建组</button>
+          <button data-i="delete" class="danger">删除</button>
+        </div>
+        <div class="insp-hint"><kbd>空格</kbd> 禁用 <kbd>G</kbd> 组 <kbd>D</kbd> 删除 <kbd>R</kbd> 清除 <kbd>Q</kbd>/<kbd>E</kbd> 权重</div>
+      `;
+    }
+    bindInspector(tag);
+    requestAnimationFrame(positionInspector);
+  }
+
+  function bindInspector(tag) {
+    const title = $('#inspTitle');
+    if (title && !title.disabled) {
+      title.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') title.blur();
+        if (event.key === 'Escape') {
+          title.value = tag.text;
+          title.blur();
+        }
+      });
+      title.addEventListener('change', () => {
+        const value = title.value.trim();
+        if (!value) {
+          title.value = tag.text;
+          return;
+        }
+        if (value === tag.text) return;
+        pushHistory();
+        tag.text = value;
+        render();
+      });
+    }
+
+    const close = $('[data-i="close"]', inspector);
+    close?.addEventListener('click', () => {
+      state.selectedIds = [];
+      render();
+    });
+
+    const minus = $('[data-i="w-minus"]', inspector);
+    const plus = $('[data-i="w-plus"]', inspector);
+    const reset = $('[data-i="w-reset"]', inspector);
+    minus?.addEventListener('click', () => adjustWeight(tag, -0.1));
+    plus?.addEventListener('click', () => adjustWeight(tag, 0.1));
+    reset?.addEventListener('click', () => resetWeight(tag));
+
+    const range = $('#inspWeightRange', inspector);
+    if (range) {
+      let started = false;
+      range.addEventListener('pointerdown', () => {
+        if (!started) {
+          pushHistory();
+          started = true;
+        }
+      });
+      range.addEventListener('input', () => {
+        const next = setWeight(tag, range.value);
+        const value = $('#inspWeightVal');
+        if (value) value.value = next;
+        refreshChip(tag);
+      });
+      range.addEventListener('change', () => render());
+    }
+
+    const weightInput = $('#inspWeightVal', inspector);
+    if (weightInput) {
+      const commit = () => {
+        const parsed = Number.parseFloat(weightInput.value.replace(',', '.'));
+        if (!Number.isFinite(parsed)) {
+          weightInput.value = fmt(tag.weight);
+          return;
+        }
+        const next = fmt(clamp(parsed, 0, 2));
+        if (next === fmt(tag.weight)) {
+          weightInput.value = next;
+          return;
+        }
+        pushHistory();
+        setWeight(tag, next);
+        render();
+      };
+      weightInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          weightInput.blur();
+        } else if (event.key === 'Escape') {
+          weightInput.value = fmt(tag.weight);
+          weightInput.blur();
+        }
+      });
+      weightInput.addEventListener('blur', commit);
+    }
+
+    $('[data-i="br-round"]', inspector)?.addEventListener('click', () => addBracket(tag, 'round'));
+    $('[data-i="br-square"]', inspector)?.addEventListener('click', () => addBracket(tag, 'square'));
+    $('[data-i="br-pop"]', inspector)?.addEventListener('click', () => popBracket(tag));
+    $('[data-i="br-clear"]', inspector)?.addEventListener('click', () => clearBracketStack(tag));
+
+    $('[data-i="translate"]', inspector)?.addEventListener('click', () => {
+      pushHistory();
+      tag.translation = POOL.find((item) => item.text === tag.text)?.translation || '示例翻译';
+      render();
+      toast('已生成翻译');
+    });
+
+    $('[data-i="disable"]', inspector)?.addEventListener('click', () => toggleDisable(tag));
+    $('[data-i="delete"]', inspector)?.addEventListener('click', () => deleteTag(tag.id));
+    $('[data-i="group"]', inspector)?.addEventListener('click', () => groupTag(tag));
+    $('[data-i="ungroup"]', inspector)?.addEventListener('click', () => ungroupTag(tag));
+    $('[data-i="gw-minus"]', inspector)?.addEventListener('click', () => adjustGroupWeight(tag, -0.1));
+    $('[data-i="gw-plus"]', inspector)?.addEventListener('click', () => adjustGroupWeight(tag, 0.1));
+    $('[data-i="gw-reset"]', inspector)?.addEventListener('click', () => resetGroupWeight(tag));
+    $('[data-i="gb-round"]', inspector)?.addEventListener('click', () => addGroupBracket(tag, 'round'));
+    $('[data-i="gb-square"]', inspector)?.addEventListener('click', () => addGroupBracket(tag, 'square'));
+    $('[data-i="gb-pop"]', inspector)?.addEventListener('click', () => popGroupBracket(tag));
+    $('[data-i="gb-clear"]', inspector)?.addEventListener('click', () => clearGroupBrackets(tag));
+
+    const collapse = $('#inspCollapse', inspector);
+    collapse?.addEventListener('change', () => {
+      tag.collapsed = collapse.checked;
+      render();
+    });
+  }
+
+  function positionInspector() {
+    if (inspector.hidden || state.selectedIds.length === 0) return;
+    let target = null;
+    for (const id of state.selectedIds) {
+      target =
+        canvas.querySelector(`.chip[data-id="${id}"]`) ||
+        canvas.querySelector(`.group-head[data-id="${id}"]`);
+      if (target) break;
+    }
+    if (!target) {
+      inspector.hidden = true;
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const width = inspector.offsetWidth;
+    const height = inspector.offsetHeight;
+    let left = clamp(rect.left, 12, window.innerWidth - width - 12);
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 10) top = rect.top - height - 8;
+    top = clamp(top, 10, window.innerHeight - height - 10);
+    inspector.style.left = `${left}px`;
+    inspector.style.top = `${top}px`;
+  }
+
+  function refreshChip(tag) {
+    const chip = canvas.querySelector(`.chip[data-id="${tag.id}"]`);
+    if (!chip) return;
+    const parent = findParent(tag.id)?.parent;
+    const holder = document.createElement('div');
+    holder.innerHTML = renderChip(tag, Boolean(parent && parent.disabled));
+    const next = holder.firstElementChild;
+    if (next) chip.replaceWith(next);
+  }
+
+  // ---------------------------------------------------------------- mutations
+  function setWeight(tag, value) {
+    const next = fmt(clamp(Number.parseFloat(value) || 0, 0, 2));
+    tag.weight = next;
+    if (tag.kind === 'mono' && next !== '1' && tag.brackets.length === 0) {
+      tag.brackets.unshift('round');
+    }
+    return next;
+  }
+
+  function adjustWeight(tag, delta) {
+    pushHistory();
+    const current = Number.parseFloat(tag.weight) || 1;
+    setWeight(tag, round2(current + delta));
+    render();
+  }
+
+  function resetWeight(tag) {
+    if (fmt(tag.weight) === '1') return;
+    pushHistory();
+    tag.weight = '1';
+    render();
+    toast(
+      tag.kind === 'mono'
+        ? '权重已重置，括号保留'
+        : tag.kind === 'lora'
+          ? '已清除 LoRA 权重'
+          : '权重已重置',
+    );
+  }
+
+  function addBracket(tag, bracket) {
+    if (tag.kind !== 'mono') return;
+    pushHistory();
+    tag.brackets.unshift(bracket);
+    render();
+  }
+
+  function popBracket(tag) {
+    if (tag.kind !== 'mono' || tag.brackets.length === 0) return;
+    pushHistory();
+    tag.brackets.shift();
+    if (tag.brackets.length === 0 && fmt(tag.weight) !== '1') {
+      tag.weight = '1';
+      toast('已移除最后一层括号，权重同时重置');
+    }
+    render();
+  }
+
+  function clearBracketStack(tag) {
+    if (tag.kind !== 'mono') return;
+    if (tag.brackets.length === 0 && fmt(tag.weight) === '1') return;
+    pushHistory();
+    tag.brackets = [];
+    if (fmt(tag.weight) !== '1') {
+      tag.weight = '1';
+      toast('已清除括号，权重同时重置');
+    }
+    render();
+  }
+
+  function groupAdjustable(group) {
+    return group.subtags.filter((sub) => sub.kind === 'mono' || sub.kind === 'lora');
+  }
+
+  function groupMonos(group) {
+    return group.subtags.filter((sub) => sub.kind === 'mono');
+  }
+
+  function adjustGroupWeight(group, delta) {
+    const targets = groupAdjustable(group);
+    if (targets.length === 0) return;
+    pushHistory();
+    for (const sub of targets) {
+      const current = Number.parseFloat(sub.weight) || 1;
+      setWeight(sub, round2(current + delta));
+    }
+    render();
+    toast(`组内 ${targets.length} 个标签权重 ${delta > 0 ? '+' : ''}${round2(delta)}`);
+  }
+
+  function resetGroupWeight(group) {
+    const targets = groupAdjustable(group);
+    if (targets.length === 0 || targets.every((sub) => fmt(sub.weight) === '1')) {
+      toast('组内权重已是默认值');
+      return;
+    }
+    pushHistory();
+    for (const sub of targets) sub.weight = '1';
+    render();
+    toast('组内权重已重置，括号保留');
+  }
+
+  function addGroupBracket(group, bracket) {
+    const targets = groupMonos(group);
+    if (targets.length === 0) return;
+    pushHistory();
+    for (const sub of targets) sub.brackets.unshift(bracket);
+    render();
+    toast(`已为 ${targets.length} 个普通标签叠加括号`);
+  }
+
+  function popGroupBracket(group) {
+    const targets = groupMonos(group).filter((sub) => sub.brackets.length > 0);
+    if (targets.length === 0) {
+      toast('组内没有可移除的括号');
+      return;
+    }
+    pushHistory();
+    for (const sub of targets) {
+      sub.brackets.shift();
+      if (sub.brackets.length === 0 && fmt(sub.weight) !== '1') sub.weight = '1';
+    }
+    render();
+    toast(`已移除 ${targets.length} 个标签的一层括号`);
+  }
+
+  function clearGroupBrackets(group) {
+    const targets = groupMonos(group).filter(
+      (sub) => sub.brackets.length > 0 || fmt(sub.weight) !== '1',
+    );
+    if (targets.length === 0) {
+      toast('组内没有可清除的括号');
+      return;
+    }
+    pushHistory();
+    for (const sub of groupMonos(group)) {
+      if (sub.brackets.length === 0 && fmt(sub.weight) === '1') continue;
+      sub.brackets = [];
+      if (fmt(sub.weight) !== '1') sub.weight = '1';
+    }
+    render();
+    toast('组内括号已清除，相关权重同时重置');
+  }
+
+  function toggleDisable(tag) {
+    if (tag.kind !== 'group') {
+      const parent = findParent(tag.id)?.parent;
+      if (parent && parent.disabled) {
+        toast('所在组已禁用，请先启用组');
+        return;
+      }
+    }
+    pushHistory();
+    tag.disabled = !tag.disabled;
+    render();
+    if (tag.kind === 'group') {
+      toast(tag.disabled ? '组已禁用，启用后恢复原有禁用状态' : '组已启用，保留原本禁用的标签');
+    }
+  }
+
+  function deleteTag(id) {
+    const found = findParent(id);
+    if (!found) return;
+    pushHistory();
+    found.list.splice(found.index, 1);
+    state.selectedIds = [];
+    render();
+    toast('已删除标签');
+  }
+
+  function groupTag(tag) {
+    if (tag.kind !== 'mono' && tag.kind !== 'lora') return;
+    const found = findParent(tag.id);
+    if (!found || found.parent) return;
+    pushHistory();
+    const group = {
+      id: newId(),
+      kind: 'group',
+      text: 'new group',
+      disabled: false,
+      collapsed: false,
+      subtags: [tag],
+    };
+    found.list.splice(found.index, 1, group);
+    state.selectedIds = [group.id];
+    render();
+    toast('已建组，按 G 可解组');
+  }
+
+  function ungroupTag(group) {
+    if (group.kind !== 'group') return;
+    const found = findParent(group.id);
+    if (!found) return;
+    pushHistory();
+    found.list.splice(found.index, 1, ...group.subtags);
+    state.selectedIds = [];
+    render();
+    toast('已解组');
+  }
+
+  // ---------------------------------------------------------------- drag & drop
+  function clearIndicators() {
+    $$('.drop-before, .drop-after, .drop-target', canvas).forEach((element) => {
+      element.classList.remove('drop-before', 'drop-after', 'drop-target');
+    });
+  }
+
+  function finishDrag() {
+    pendingReselect = null;
+    state.dragIds = [];
+    document.body.style.userSelect = '';
+    $$('.dragging', canvas).forEach((element) => element.classList.remove('dragging'));
+    clearIndicators();
+  }
+
+  function orderedTagsByIds(ids) {
+    const wanted = new Set(ids);
+    const out = [];
+    for (const { tag } of walk()) {
+      if (wanted.has(tag.id)) out.push(tag);
+    }
+    return out;
+  }
+
+  function topMostTagIds(ids) {
+    const wanted = new Set(ids);
+    const out = [];
+    for (const { tag } of walk()) {
+      if (!wanted.has(tag.id)) continue;
+      let parent = findParent(tag.id)?.parent;
+      let covered = false;
+      while (parent) {
+        if (wanted.has(parent.id)) {
+          covered = true;
+          break;
+        }
+        parent = findParent(parent.id)?.parent;
+      }
+      if (!covered) out.push(tag.id);
+    }
+    return out;
+  }
+
+  function draggedContains(id) {
+    return state.dragIds.some((dragId) => {
+      const tag = findTag(dragId);
+      return Boolean(tag && containsTag(tag, id));
+    });
+  }
+
+  function canDropIntoGroup(groupId) {
+    if (state.dragIds.includes(groupId)) return false;
+    const items = orderedTagsByIds(state.dragIds);
+    if (items.length === 0) return false;
+    if (items.some((tag) => tag.kind !== 'mono' && tag.kind !== 'lora')) return false;
+    return items.some((tag) => findParent(tag.id)?.parent?.id !== groupId);
+  }
+
+  function dragGhost(ids) {
+    const ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    const first = findTag(ids[0]);
+    ghost.textContent = ids.length > 1 ? `移动 ${ids.length} 个标签` : first?.text || '标签';
+    document.body.appendChild(ghost);
+    return ghost;
+  }
+
+  canvas.addEventListener('dragstart', (event) => {
+    pendingReselect = null;
+    const chip = event.target.closest('.chip');
+    const head = event.target.closest('.group-head');
+    const source = chip || head;
+    if (!source) {
+      event.preventDefault();
+      return;
+    }
+    const id = source.dataset.id;
+    if (!state.selectedIds.includes(id)) {
+      state.selectedIds = [id];
+      applySelectionClasses();
+      inspector.hidden = true;
+      renderStatus();
+    }
+    state.dragIds = state.selectedIds.length > 1 ? topMostTagIds(state.selectedIds) : [id];
+    if (state.dragIds.length === 0) state.dragIds = [id];
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', state.dragIds.join(','));
+    if (typeof event.dataTransfer.setDragImage === 'function') {
+      const ghost = dragGhost(state.dragIds);
+      event.dataTransfer.setDragImage(ghost, 12, 13);
+      window.setTimeout(() => ghost.remove(), 0);
+    }
+    document.body.style.userSelect = 'none';
+    requestAnimationFrame(() => {
+      for (const dragId of state.dragIds) {
+        const chipEl = canvas.querySelector(`.chip[data-id="${dragId}"]`);
+        const headEl = canvas.querySelector(`.group-head[data-id="${dragId}"]`);
+        const visual = chipEl || (headEl ? headEl.closest('.group') : null);
+        if (visual) visual.classList.add('dragging');
+      }
+    });
+  });
+
+  canvas.addEventListener('dragover', (event) => {
+    if (state.dragIds.length === 0) return;
+    const body = event.target.closest('.group-body');
+    if (body) {
+      event.preventDefault();
+      clearIndicators();
+      const group = body.closest('.group');
+      if (canDropIntoGroup(group.dataset.id)) group.classList.add('drop-target');
+      return;
+    }
+    const target = event.target.closest('.chip');
+    if (target && !state.dragIds.includes(target.dataset.id) && !draggedContains(target.dataset.id)) {
+      event.preventDefault();
+      const rect = target.getBoundingClientRect();
+      const after = event.clientX > rect.left + rect.width / 2;
+      clearIndicators();
+      target.classList.add(after ? 'drop-after' : 'drop-before');
+      return;
+    }
+  });
+
+  canvas.addEventListener('drop', (event) => {
+    if (state.dragIds.length === 0) return;
+    event.preventDefault();
+    const ids = [...state.dragIds];
+    const body = event.target.closest('.group-body');
+    if (body) {
+      moveIntoGroup(ids, body.dataset.group);
+      finishDrag();
+      return;
+    }
+    const target = event.target.closest('.chip');
+    if (target) {
+      if (state.dragIds.includes(target.dataset.id) || draggedContains(target.dataset.id)) {
+        finishDrag();
+        return;
+      }
+      const rect = target.getBoundingClientRect();
+      const after = event.clientX > rect.left + rect.width / 2;
+      moveRelative(ids, target.dataset.id, after);
+    }
+    finishDrag();
+  });
+
+  canvas.addEventListener('dragend', finishDrag);
+
+  function containsTag(container, id) {
+    return container.id === id || (container.kind === 'group' && container.subtags.some((sub) => containsTag(sub, id)));
+  }
+
+  function moveRelative(ids, targetId, after) {
+    if (ids.length === 0 || ids.includes(targetId)) return;
+    for (const id of ids) {
+      const tag = findTag(id);
+      if (tag && containsTag(tag, targetId)) return;
+    }
+    const targetInfo = findParent(targetId);
+    if (!targetInfo) return;
+    const items = orderedTagsByIds(ids);
+    if (items.length === 0) return;
+    if (targetInfo.parent && items.some((tag) => tag.kind === 'group')) {
+      toast('组不能放入组');
+      return;
+    }
+    pushHistory();
+    for (const item of items) {
+      const found = findParent(item.id);
+      if (found) found.list.splice(found.index, 1);
+    }
+    const targetNow = findParent(targetId);
+    if (!targetNow) {
+      render();
+      return;
+    }
+    const index = targetNow.list.findIndex((tag) => tag.id === targetId);
+    targetNow.list.splice(index + (after ? 1 : 0), 0, ...items);
+    state.selectedIds = items.map((tag) => tag.id);
+    render();
+  }
+
+  function moveIntoGroup(ids, groupId) {
+    const group = findTag(groupId);
+    if (!group || group.kind !== 'group' || ids.includes(groupId)) return;
+    const items = orderedTagsByIds(ids).filter((tag) => tag.id !== groupId);
+    if (items.length === 0) return;
+    if (items.some((tag) => tag.kind !== 'mono' && tag.kind !== 'lora')) {
+      toast('只有普通标签或 LoRA 可以进组');
+      return;
+    }
+    const toMove = items.filter((tag) => findParent(tag.id)?.parent !== group);
+    if (toMove.length === 0) return;
+    pushHistory();
+    for (const item of toMove) {
+      const found = findParent(item.id);
+      if (found) found.list.splice(found.index, 1);
+    }
+    group.subtags.push(...toMove);
+    group.collapsed = false;
+    state.selectedIds = toMove.map((tag) => tag.id);
+    render();
+  }
+
+  // Click anywhere outside the inspector closes it. Clicking the currently
+  // selected tag closes it too, without immediately re-opening it.
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.target.closest('#inspector')) {
+        pendingReselect = null;
+        return;
+      }
+      const host = event.target.closest('.chip, .group-head');
+      if (host && (event.ctrlKey || event.metaKey)) {
+        pendingReselect = null;
+        return;
+      }
+      if (!host) {
+        pendingReselect = null;
+        if (state.selectedIds.length > 0) clearSelection();
+        return;
+      }
+      // Keep the selection on pointerdown so dragging a multi-selection works.
+      // A plain click is resolved by the canvas click handler below.
+      pendingReselect =
+        state.selectedIds.length === 1 && state.selectedIds[0] === host.dataset.id
+          ? host.dataset.id
+          : null;
+      if (!inspector.hidden) inspector.hidden = true;
+    },
+    true,
+  );
+
+  // ---------------------------------------------------------------- canvas events
+  canvas.addEventListener('click', (event) => {
+    const reselect = pendingReselect;
+    pendingReselect = null;
+    const action = event.target.closest('[data-act]');
+    if (action) {
+      event.stopPropagation();
+      const host = action.closest('[data-id]');
+      const tag = host ? findTag(host.dataset.id) : null;
+      if (!tag) return;
+      if (action.dataset.act === 'toggle') {
+        tag.collapsed = !tag.collapsed;
+        render();
+      }
+      return;
+    }
+    const chip = event.target.closest('.chip');
+    const head = event.target.closest('.group-head');
+    const host = chip || head;
+    if (host) {
+      const id = host.dataset.id;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        toggleSelect(id);
+        return;
+      }
+      if (reselect && id === reselect) {
+        clearSelection();
+        return;
+      }
+      selectTag(id);
+      return;
+    }
+    if (event.target === canvas || event.target.classList.contains('empty-state')) {
+      clearSelection();
+    }
+  });
+
+  canvas.addEventListener('dblclick', (event) => {
+    if (event.target.closest('button')) return;
+    const chip = event.target.closest('.chip');
+    const head = event.target.closest('.group-head');
+    if (chip) {
+      const tag = findTag(chip.dataset.id);
+      if (tag && tag.kind !== 'eol') startInlineEdit(chip, tag);
+      return;
+    }
+    if (head) {
+      const group = findTag(head.dataset.id);
+      if (group) startInlineEdit(head, group);
+    }
+  });
+
+  canvas.addEventListener('contextmenu', (event) => {
+    const chip = event.target.closest('.chip');
+    const head = event.target.closest('.group-head');
+    const host = chip || head;
+    if (!host) return;
+    event.preventDefault();
+    if (state.selectedIds.includes(host.dataset.id)) syncSelection();
+    else selectTag(host.dataset.id);
+  });
+
+  canvasWrap.addEventListener('scroll', positionInspector);
+  window.addEventListener('resize', positionInspector);
+
+  function startInlineEdit(host, tag) {
+    if (tag.kind === 'eol') return;
+    const label = host.querySelector('.label') || host.querySelector('.group-title');
+    if (!label) return;
+    const input = document.createElement('input');
+    input.className = 'inline-edit';
+    input.value = tag.text;
+    input.style.width = `${clamp(label.offsetWidth + 20, 64, 220)}px`;
+    label.replaceWith(input);
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim();
+      if (commit && value && value !== tag.text) {
+        pushHistory();
+        replaceText(tag, value);
+      } else {
+        render();
+      }
+    };
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        finish(true);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener('blur', () => finish(true));
+  }
+
+  function replaceText(tag, value) {
+    if (tag.kind === 'group' || tag.kind === 'special') {
+      tag.text = value;
+      render();
+      return;
+    }
+    const pieces = value.split(/[,，]/).map((part) => part.trim()).filter(Boolean);
+    if (pieces.length <= 1) {
+      tag.text = value;
+      render();
+      return;
+    }
+    const found = findParent(tag.id);
+    if (!found) return;
+    const created = pieces
+      .map((piece) => tokenToTag(piece))
+      .filter(Boolean)
+      .map((piece) => {
+        if (found.parent && piece.kind !== 'mono' && piece.kind !== 'lora') return null;
+        return piece;
+      })
+      .filter(Boolean);
+    found.list.splice(found.index, 1, ...created);
+    state.selectedIds = [];
+    render();
+    toast(`已拆分为 ${created.length} 个标签`);
+  }
+
+  // ---------------------------------------------------------------- toolbar
+  $('#undoBtn').addEventListener('click', undo);
+  $('#redoBtn').addEventListener('click', redo);
+
+  const sourceText = $('#source');
+  const sourceBtn = $('#sourceBtn');
+  const sourceError = $('#sourceError');
+  let sourceErrorLine = null;
+
+  function syncSourceGutter() {
+    if (!state.sourceMode) return;
+    const lines = sourceText.value.split('\n').length;
+    const gutter = $('#sourceGutter');
+    if (gutter.childElementCount !== lines) {
+      gutter.innerHTML = Array.from({ length: lines }, (_, index) => `<div>${index + 1}</div>`).join('');
+    }
+    for (const child of gutter.children) child.classList.remove('error');
+    if (sourceErrorLine && gutter.children[sourceErrorLine - 1]) {
+      gutter.children[sourceErrorLine - 1].classList.add('error');
+    }
+    gutter.scrollTop = sourceText.scrollTop;
+  }
+
+  function setSourceStatus(text, bad = false) {
+    const status = $('#sourceStatus');
+    status.textContent = text;
+    status.style.color = bad ? 'var(--danger)' : 'var(--green-fg)';
+  }
+
+  function validatePts(showError = true) {
+    try {
+      const parsed = parsePts(sourceText.value);
+      sourceErrorLine = null;
+      if (showError) {
+        sourceError.hidden = true;
+        setSourceStatus('语法检查通过');
+      }
+      syncSourceGutter();
+      return parsed;
+    } catch (error) {
+      const line = error instanceof PtsError ? error.line : null;
+      sourceErrorLine = line;
+      if (showError) {
+        sourceError.hidden = false;
+        sourceError.textContent = line ? `第 ${line} 行：${error.message}` : `解析失败：${error.message}`;
+        setSourceStatus('语法错误', true);
+      }
+      syncSourceGutter();
+      return null;
+    }
+  }
+
+  let sourceTimer = 0;
+  sourceText.addEventListener('input', () => {
+    syncSourceGutter();
+    window.clearTimeout(sourceTimer);
+    sourceTimer = window.setTimeout(() => validatePts(true), 180);
+  });
+  sourceText.addEventListener('scroll', () => {
+    $('#sourceGutter').scrollTop = sourceText.scrollTop;
+  });
+
+  sourceBtn.addEventListener('click', () => {
+    if (!state.sourceMode) {
+      state.sourceMode = true;
+      sourceBtn.classList.add('active');
+      sourceText.value = serializePts();
+      sourceError.hidden = true;
+      sourceErrorLine = null;
+      render();
+      setSourceStatus('语法检查通过');
+      sourceText.focus();
+      sourceText.setSelectionRange(0, 0);
+      sourceText.scrollTop = 0;
+      syncSourceGutter();
+      return;
+    }
+
+    const parsed = validatePts(true);
+    if (!parsed) return;
+    pushHistory();
+    state.sourceMode = false;
+    sourceBtn.classList.remove('active');
+    state.tags = parsed.tags;
+    state.positive = parsed.mode === 'positive';
+    syncCurrentSide();
+    $$('#sideSeg button').forEach((item) => {
+      item.classList.toggle('active', (item.dataset.side === 'pos') === state.positive);
+    });
+    state.selectedIds = [];
+    render();
+    sourceText.blur();
+    sourceBtn.focus();
+    toast('已应用源码，可撤销');
+  });
+
+  $('#sourceFormatBtn').addEventListener('click', () => {
+    const parsed = validatePts(true);
+    if (!parsed) return;
+    sourceText.value = serializePts(parsed.tags, parsed.mode === 'positive');
+    syncSourceGutter();
+    setSourceStatus('已格式化');
+    toast('已按 PTS 规范格式化');
+  });
+
+  $('#sourceCopyBtn').addEventListener('click', () => copyText(sourceText.value));
+  $('#sourceStdCopyBtn').addEventListener('click', () => {
+    const parsed = validatePts(true);
+    if (!parsed) return;
+    copyText(serializeStandard(parsed.tags, state.removeLora));
+  });
+
+  $('#copyBtn').addEventListener('click', () => {
+    const text = serializeStandard(state.tags, state.removeLora);
+    if (!text) {
+      toast('没有可复制的文本');
+      return;
+    }
+    copyText(text);
+  });
+
+  function copyText(text) {
+    const done = () => toast('已复制到剪贴板');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done, () => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      document.execCommand('copy');
+      done();
+    } catch {
+      toast('复制失败');
+    }
+    area.remove();
+  }
+
+  $('#eolBtn').addEventListener('click', () => {
+    pushHistory();
+    state.tags.push({ id: newId(), kind: 'eol', disabled: false });
+    render();
+  });
+
+  $$('#sideSeg button').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (state.sourceMode) {
+        toast('源码模式下先退出，再切换正向/负向');
+        return;
+      }
+      const nextPositive = button.dataset.side === 'pos';
+      if (nextPositive === state.positive) return;
+      if (state.positive) state.positiveTags = state.tags;
+      else state.negativeTags = state.tags;
+      state.positive = nextPositive;
+      state.tags = nextPositive ? state.positiveTags : state.negativeTags;
+      state.selectedIds = [];
+      past = [];
+      future = [];
+      $$('#sideSeg button').forEach((item) => item.classList.toggle('active', item === button));
+      render();
+    });
+  });
+
+  $('#loraSwitch').addEventListener('change', (event) => {
+    state.removeLora = event.target.checked;
+    toast(state.removeLora ? '复制时将移除 LoRA' : '复制时保留 LoRA');
+  });
+
+  $('#expandBtn').addEventListener('click', () => {
+    walk().forEach(({ tag }) => {
+      if (tag.kind === 'group') tag.collapsed = false;
+    });
+    render();
+  });
+
+  $('#collapseBtn').addEventListener('click', () => {
+    walk().forEach(({ tag }) => {
+      if (tag.kind === 'group') tag.collapsed = true;
+    });
+    render();
+  });
+
+  $('#helpBtn').addEventListener('click', (event) => {
+    event.stopPropagation();
+    $('#helpPop').hidden = !$('#helpPop').hidden;
+  });
+
+  $('#loraBtn').addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (loraPanelOpen) closeLoraPanel();
+    else openLoraPanel();
+  });
+  $('#loraClose').addEventListener('click', () => closeLoraPanel());
+  window.addEventListener('resize', () => { if (loraPanelOpen) positionLoraPanel(); });
+
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('#helpPop') && !event.target.closest('#helpBtn')) {
+      $('#helpPop').hidden = true;
+    }
+    if (!event.target.closest('#loraPanel') && !event.target.closest('#loraBtn')) {
+      closeLoraPanel();
+    }
+  });
+
+  $('#themeBtn').addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    positionInspector();
+  });
+
+  // ---------------------------------------------------------------- add input
+  const addInput = $('#addInput');
+  const suggest = $('#suggest');
+
+  function suggestionPool() {
+    const query = state.search.trim().toLowerCase();
+    const rows = [];
+    const seen = new Set();
+    const recentRows = recent.map((text) => ({
+      text,
+      kind: POOL.find((item) => item.text === text)?.kind || 'mono',
+      translation: POOL.find((item) => item.text === text)?.translation || '',
+      history: true,
+    }));
+    for (const item of query ? [...recentRows, ...POOL] : [...recentRows, ...POOL.slice(0, 5)]) {
+      if (seen.has(item.text)) continue;
+      if (query && !item.text.toLowerCase().includes(query)) continue;
+      seen.add(item.text);
+      rows.push(item);
+      if (rows.length >= 8) break;
+    }
+    return rows;
+  }
+
+  function renderSuggestions() {
+    const rows = suggestionPool();
+    if (rows.length === 0) {
+      suggest.innerHTML = state.search.trim()
+        ? '<div class="sug-empty">回车添加为新标签；粘贴多个值可用逗号分隔</div>'
+        : '';
+      suggest.hidden = !state.search.trim();
+      return;
+    }
+    suggest.innerHTML = rows
+      .map((row, index) => {
+        const kindLabel = row.kind === 'lora' ? 'LoRA' : row.kind === 'special' ? '特殊' : '普通';
+        return `<div class="sug ${index === state.activeSuggestion ? 'active' : ''}" data-text="${esc(row.text)}" data-kind="${row.kind}">
+          <span class="sug-kind ${row.kind}">${kindLabel}</span>
+          <span class="sug-text">${highlightIn(row.text, state.search)}</span>
+          ${row.translation ? `<span class="sug-tr">${esc(row.translation)}</span>` : ''}
+          ${row.history ? '<span class="sug-src">最近</span>' : ''}
+        </div>`;
+      })
+      .join('');
+    suggest.hidden = false;
+  }
+
+  function highlightIn(text, query) {
+    const raw = esc(text);
+    const needle = esc(query.trim()).toLowerCase();
+    if (!needle) return raw;
+    const lower = raw.toLowerCase();
+    const index = lower.indexOf(needle);
+    if (index === -1) return raw;
+    return raw.slice(0, index) + '<mark>' + raw.slice(index, index + needle.length) + '</mark>' + raw.slice(index + needle.length);
+  }
+
+  function closeSuggestions() {
+    suggest.hidden = true;
+    state.activeSuggestion = -1;
+  }
+
+  function addRaw(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const pieces = trimmed.split(/[,，]/).map((part) => part.trim()).filter(Boolean);
+    const tags = pieces.map((piece) => tokenToTag(piece)).filter(Boolean);
+    if (!tags.length) return;
+    pushHistory();
+    state.tags.push(...tags);
+    recent = [trimmed, ...recent.filter((item) => item !== trimmed)].slice(0, 10);
+    state.search = '';
+    addInput.value = '';
+    closeSuggestions();
+    render();
+    toast(`已添加 ${tags.length} 个标签`);
+  }
+
+  function addOne(text, kind, translation) {
+    pushHistory();
+    if (kind === 'lora') {
+      state.tags.push({ id: newId(), kind: 'lora', text, weight: '1', brackets: [], disabled: false });
+    } else if (kind === 'special') {
+      state.tags.push({ id: newId(), kind: 'special', text, disabled: false });
+    } else {
+      state.tags.push({ id: newId(), kind: 'mono', text, weight: '1', brackets: [], translation: translation || '', disabled: false });
+    }
+    recent = [text, ...recent.filter((item) => item !== text)].slice(0, 10);
+    state.search = '';
+    addInput.value = '';
+    closeSuggestions();
+    render();
+    toast(`已添加 ${text}`);
+  }
+
+  addInput.addEventListener('input', () => {
+    state.search = addInput.value;
+    state.activeSuggestion = -1;
+    renderSuggestions();
+    if (!state.sourceMode) renderCanvas();
+  });
+
+  addInput.addEventListener('focus', renderSuggestions);
+
+  addInput.addEventListener('keydown', (event) => {
+    const rows = suggestionPool();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (rows.length) {
+        state.activeSuggestion = Math.min(state.activeSuggestion + 1, rows.length - 1);
+        renderSuggestions();
+      }
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      state.activeSuggestion = Math.max(state.activeSuggestion - 1, 0);
+      renderSuggestions();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const active = rows[state.activeSuggestion];
+      if (active) {
+        addOne(active.text, active.kind, active.translation);
+      } else {
+        addRaw(addInput.value);
+      }
+    } else if (event.key === 'Escape') {
+      closeSuggestions();
+    }
+  });
+
+  suggest.addEventListener('mousedown', (event) => {
+    const row = event.target.closest('.sug');
+    if (!row) return;
+    event.preventDefault();
+    addOne(row.dataset.text, row.dataset.kind);
+  });
+
+  document.addEventListener('mousedown', (event) => {
+    if (!event.target.closest('.add-wrap')) closeSuggestions();
+  });
+
+  $('#addBtn').addEventListener('click', () => addRaw(addInput.value));
+
+  // ---------------------------------------------------------------- keyboard
+  function selectableIds() {
+    return walk().map(({ tag }) => tag.id);
+  }
+
+  document.addEventListener('keydown', (event) => {
+    const editing = event.target.matches('input, textarea');
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      if (editing) return;
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'y' || (event.shiftKey && event.key.toLowerCase() === 'z'))) {
+      if (editing) return;
+      event.preventDefault();
+      redo();
+      return;
+    }
+    if (editing) return;
+    if (event.key === 'Escape') {
+      closeLoraPanel();
+      clearSelection();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (state.selectedIds.length === 0) return;
+    const ids = selectableIds();
+    const primaryId = state.selectedIds[0];
+    const tag = findTag(primaryId);
+    const index = ids.indexOf(primaryId);
+    const key = event.key.toLowerCase();
+    if (event.key === 'ArrowRight' && index >= 0) {
+      event.preventDefault();
+      selectTag(ids[Math.min(index + 1, ids.length - 1)]);
+    } else if (event.key === 'ArrowLeft' && index >= 0) {
+      event.preventDefault();
+      selectTag(ids[Math.max(index - 1, 0)]);
+    } else if (event.key === ' ') {
+      event.preventDefault();
+      if (state.selectedIds.length > 1) {
+        const tags = selectedTags();
+        const allDisabled = tags.every(effectiveDisabled);
+        setSelectedDisabled(!allDisabled);
+      } else if (tag && tag.kind !== 'eol') {
+        toggleDisable(tag);
+      }
+    } else if (key === 'd') {
+      event.preventDefault();
+      deleteSelected();
+    } else if (key === 'g') {
+      event.preventDefault();
+      if (state.selectedIds.length > 1) {
+        if (groupableSelection().length >= 2) groupSelected();
+        else toast('至少需要 2 个顶层普通标签或 LoRA');
+      } else if (tag) {
+        if (tag.kind === 'group') ungroupTag(tag);
+        else if (findParent(tag.id)?.parent) toast('组内标签不能再次建组');
+        else groupTag(tag);
+      }
+    } else if (key === 'r') {
+      event.preventDefault();
+      clearSelectedBrackets();
+    } else if (key === 'q' || key === 'e') {
+      event.preventDefault();
+      const delta = key === 'e' ? 0.1 : -0.1;
+      if (state.selectedIds.length > 1) {
+        adjustSelectedWeight(delta);
+      } else if (tag && tag.kind === 'group') {
+        adjustGroupWeight(tag, delta);
+      } else if (tag && (tag.kind === 'mono' || tag.kind === 'lora')) {
+        adjustWeight(tag, delta);
+      }
+    }
+  });
+
+  // ---------------------------------------------------------------- resize
+  $('#resize').addEventListener('mousedown', (event) => {
+    event.preventDefault();
+    const editor = $('#editor');
+    const startY = event.clientY;
+    const startHeight = editor.getBoundingClientRect().height;
+    document.body.style.userSelect = 'none';
+    const onMove = (moveEvent) => {
+      const next = clamp(startHeight + (startY - moveEvent.clientY), 170, 540);
+      editor.style.height = `${next}px`;
+      positionInspector();
+    };
+    const onUp = () => {
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+
+  // ---------------------------------------------------------------- prompt cards + detail
+  function detailFor(item) {
+    const kinds = { mono: '普通', lora: 'LoRA', special: '特殊词' };
+    const notes = {
+      mono: '常见画面描述词，可叠加权重与括号后加入编辑器。',
+      lora: 'LoRA 触发词，加入编辑器时会包装为 <lora:name:weight>。',
+      special: '特殊分隔词，按原样输出，不参与权重计算。',
+    };
+    return {
+      kindLabel: kinds[item.kind] || '普通',
+      collected: collected.has(item.text),
+      note: notes[item.kind] || notes.mono,
+      models: item.kind === 'lora' ? ['SDXL', 'Pony'] : ['SDXL', 'Flux'],
+      used: item.tag === '人物' ? '3 个工作区' : '1 个工作区',
+      rate: item.kind === 'special' ? 3 : 4,
+    };
+  }
+
+  function renderCards() {
+    $('#cards').innerHTML = POOL.map(
+      (item) => `<div class="card" role="button" tabindex="0" data-text="${esc(item.text)}" data-kind="${item.kind}" data-tag="${esc(item.tag)}" data-translation="${esc(item.translation)}">
+        <span class="card-top">
+          <span class="card-kind" style="background:${item.kind === 'lora' ? 'var(--cyan-fg)' : item.kind === 'special' ? 'var(--amber-fg)' : 'var(--green)'}"></span>
+          <span class="card-text">${esc(item.text)}</span>
+          <button class="card-add" data-add title="添加到编辑器" aria-label="添加 ${esc(item.text)} 到编辑器">+</button>
+        </span>
+        <span class="card-tr">${esc(item.translation)}</span>
+      </div>`,
+    ).join('');
+    const countFor = (filter) => (filter === '__all' ? POOL.length : POOL.filter((item) => item.tag === filter).length);
+    $$('.nav-item').forEach((button) => {
+      const count = button.querySelector('.count');
+      if (count) count.textContent = countFor(button.dataset.filter);
+    });
+    $('#cardCount').textContent = `${POOL.length} 条`;
+    $('#countAll').textContent = POOL.length;
+    renderDetail();
+  }
+
+  function renderDetail() {
+    const item = POOL.find((entry) => entry.text === state.selectedPrompt);
+    const panel = $('#detail');
+    $$('.card').forEach((card) => {
+      card.classList.toggle('selected', Boolean(item) && card.dataset.text === item.text);
+    });
+    if (!item) {
+      panel.hidden = true;
+      return;
+    }
+    const meta = detailFor(item);
+    panel.hidden = false;
+    $('#detailBody').innerHTML = `
+      <div class="detail-title">${esc(item.text)}</div>
+      <div class="detail-trans">${esc(item.translation || '暂无翻译')}</div>
+      <div class="detail-kinds">
+        <span class="meta-pill ${item.kind === 'lora' ? 'lora' : item.kind === 'special' ? 'special' : ''}">${meta.kindLabel}</span>
+        <span class="meta-pill ${meta.collected ? 'on' : ''}">${meta.collected ? '已收藏' : '未收藏'}</span>
+        <span class="meta-pill">${esc(item.tag)}</span>
+      </div>
+      <div>
+        <div class="detail-label">说明</div>
+        <div class="detail-note">${esc(meta.note)}</div>
+      </div>
+      <div>
+        <div class="detail-label">适用模型</div>
+        <div class="detail-list">${meta.models.map((model) => `<span>${esc(model)}</span>`).join('')}</div>
+      </div>
+      <div>
+        <div class="detail-label">来源与使用</div>
+        <div class="detail-note">本地提示词库 · ${meta.used} · 评分 ${meta.rate}.0 / 5</div>
+      </div>
+      <div>
+        <div class="detail-label">示例图</div>
+        <div class="detail-note">暂无示例图</div>
+      </div>
+    `;
+  }
+
+  function selectCard(card) {
+    state.selectedPrompt = card.dataset.text;
+    renderDetail();
+  }
+
+  $('#cards').addEventListener('click', (event) => {
+    const addButton = event.target.closest('[data-add]');
+    if (addButton) {
+      const card = addButton.closest('.card');
+      if (card) addOne(card.dataset.text, card.dataset.kind, card.dataset.translation);
+      return;
+    }
+    const card = event.target.closest('.card');
+    if (card) selectCard(card);
+  });
+
+  $('#cards').addEventListener('dblclick', (event) => {
+    if (event.target.closest('[data-add]')) return;
+    const card = event.target.closest('.card');
+    if (card) addOne(card.dataset.text, card.dataset.kind, card.dataset.translation);
+  });
+
+  $('#cards').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const card = event.target.closest('.card');
+    if (!card) return;
+    event.preventDefault();
+    selectCard(card);
+  });
+
+  $('#detailClose').addEventListener('click', () => {
+    state.selectedPrompt = null;
+    renderDetail();
+  });
+  $('#detailCollapse').addEventListener('click', () => {
+    state.selectedPrompt = null;
+    renderDetail();
+  });
+  $('#detailAdd').addEventListener('click', () => {
+    const item = POOL.find((entry) => entry.text === state.selectedPrompt);
+    if (item) addOne(item.text, item.kind, item.translation);
+  });
+
+  $$('.nav-item').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('.nav-item').forEach((item) => item.classList.toggle('active', item === button));
+      const filter = button.dataset.filter;
+      let selectedVisible = false;
+      let visibleCount = 0;
+      $$('.card').forEach((card) => {
+        card.hidden = filter !== '__all' && card.dataset.tag !== filter;
+        if (!card.hidden) {
+          visibleCount += 1;
+          if (card.classList.contains('selected')) selectedVisible = true;
+        }
+      });
+      $('#cardTitle').textContent = filter === '__all' ? '全部' : filter;
+      $('#cardCount').textContent = `${visibleCount} 条`;
+      if (!selectedVisible && state.selectedPrompt) {
+        state.selectedPrompt = null;
+        renderDetail();
+      }
+    });
+  });
+
+  // ---------------------------------------------------------------- toast
+  let toastTimer = null;
+  function toast(message) {
+    const element = $('#toast');
+    element.textContent = message;
+    element.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => element.classList.remove('show'), 1600);
+  }
+
+  // ---------------------------------------------------------------- boot
+  renderCards();
+  render();
+  sourceText.value = serializePts();
+})();
+</script>
+</body>
+</html>
