@@ -175,12 +175,6 @@ export function PromptSourceEditor({
             onScroll={syncScroll}
             onCompositionStart={() => setComposing(true)}
             onCompositionEnd={() => setComposing(false)}
-            onKeyDown={(event) => {
-              const key = event.key.toLowerCase()
-              if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
-                event.stopPropagation()
-              }
-            }}
             className={cn(
               'absolute inset-0 resize-none overflow-auto bg-transparent py-1 pr-2 pl-2 font-mono text-xs leading-5 outline-none selection:bg-primary/30',
               composing ? 'text-foreground' : 'text-transparent caret-foreground',

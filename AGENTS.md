@@ -135,6 +135,13 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 
 - **画布**：组不包容器，直接渲染为「虚拟组头 + 子标签 + 虚拟组尾」；`data-group-head` / `data-group-tail` 标识组边界，
   子标签用圆点标记归属。组状态包含 `collapsed`，旧数据缺省为展开。
+- **粘贴**：只通过底部工具栏的粘贴按钮触发。画布模式用 `stringToEditor(text, specialTexts)` 解析后
+  追加到末尾，必须走 `apply()`（先 `history.commit()`），保证一次粘贴只产生一条历史；源码模式同样解析
+  标准文本，再 `serializeSource` 整体替换源码面板，并记入源码历史（`useEditorHistory`）。画布根节点用
+  `min-h-full` 铺满可视区，否则空白处点击/拖放会落到滚动容器而不是画布本身。
+- **源码撤销**：源码面板有独立历史；输入按 500ms 停顿合并成一条，粘贴/格式化各记一条，Ctrl+Z/Y 与
+  工具栏按钮在源码模式下操作源码历史，画布模式下操作标签历史。`PromptSourceEditor` 不得拦截 Ctrl+Z/Y
+  的冒泡，否则工作区快捷键收不到。
 - **拖拽**：必须用 `@dnd-kit`（Tauri/WebView2 会拦截原生 HTML5 DnD）。`DragOverlay` 设 `pointerEvents: 'none'`、
   `dropAnimation={null}`；落点用 `document.elementFromPoint` 解析。组头/组尾用于整体排序，拖到子标签或空组占位
   才是移入组。
@@ -152,7 +159,8 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 - Base UI 没有 `asChild`，用 `render={<Element />}`：`<TooltipTrigger render={<Button ... />}>`。
 - `cn()` 来自 `@/lib/utils`（背后是 `cn` 包），`tailwind-merge` 语义：后写的类覆盖先写的。
 - 设计令牌全部在 `src/index.css`（`:root` / `.dark` + `@theme inline`）。标签色已暴露为 Tailwind 颜色：
-  `bg-tag-selected|unselected|new|group|disabled|special`。不要硬编码十六进制色。
+  `bg-tag-selected|unselected|new|group|disabled|special`。不要硬编码十六进制色。LoRA 标签与普通标签
+  共用同一套配色，类型由 chip 上的 `L` 标记区分。
 - 密度：正文 13px，输入/按钮 `h-7`~`h-8`，无卡片阴影，细边框 `border-border`。
 - shadcn 组件的 `size="xs|sm|icon-xs"` 已适配紧凑布局，优先复用而不是新写按钮。
 

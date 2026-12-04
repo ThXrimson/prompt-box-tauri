@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronUp,
   CircleCheck,
+  ClipboardPaste,
   Code2,
   Copy,
   CopyCheck,
@@ -35,7 +36,8 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { copyText } from '@/lib/clipboard'
+import { copyText, readClipboardText } from '@/lib/clipboard'
+import { useEditorHistory } from '@/lib/history'
 import { directionPatch } from '@/lib/prompt-editor'
 import {
   editorToString,
@@ -192,6 +194,8 @@ export const WorkspaceEditor = forwardRef<
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false })
+  const sourceHistory = useEditorHistory(sourceText)
+  const sourceEditAtRef = useRef(0)
 
   const tagsRef = useRef<DraggableTagsHandle | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
@@ -322,6 +326,8 @@ export const WorkspaceEditor = forwardRef<
     })
     preSourceHeightRef.current = height
     sourceOriginalRef.current = text
+    sourceHistory.reset()
+    sourceEditAtRef.current = 0
     setSourceText(text)
     setSourceError(null)
     setSourceStatus({ text: '语法检查通过', bad: false })
@@ -366,7 +372,10 @@ export const WorkspaceEditor = forwardRef<
       toast.error('源码存在语法错误，未格式化')
       return
     }
-    setSourceText(serializeSource({ ...document, mode: direction }))
+    const next = serializeSource({ ...document, mode: direction })
+    if (next !== sourceText) {
+      applySourceText(next)
+    }
     setSourceStatus({ text: '已格式化', bad: false })
     toast.success('已按 PTS 规范格式化')
   }
@@ -391,6 +400,70 @@ export const WorkspaceEditor = forwardRef<
       return
     }
     void copyText(text)
+  }
+
+  const updateSourceText = (next: string) => {
+    if (next === sourceText) {
+      return
+    }
+    const now = performance.now()
+    if (now - sourceEditAtRef.current > 500) {
+      sourceHistory.commit()
+    }
+    sourceEditAtRef.current = now
+    setSourceText(next)
+  }
+
+  const undoSource = () => {
+    const previous = sourceHistory.undo()
+    if (previous === null) {
+      return
+    }
+    sourceEditAtRef.current = performance.now()
+    setSourceText(previous)
+  }
+
+  const redoSource = () => {
+    const next = sourceHistory.redo()
+    if (next === null) {
+      return
+    }
+    sourceEditAtRef.current = performance.now()
+    setSourceText(next)
+  }
+
+  const applySourceText = (text: string) => {
+    sourceHistory.commit()
+    sourceEditAtRef.current = performance.now()
+    setSourceText(text)
+  }
+
+  const pasteFromClipboard = async () => {
+    const text = await readClipboardText()
+    if (text === null) {
+      return
+    }
+    if (text.trim().length === 0) {
+      toast.warning('剪贴板中没有文本')
+      return
+    }
+    if (sourceMode) {
+      let tags: PromptTag[]
+      try {
+        tags = stringToEditor(text, specialTexts)
+      } catch {
+        toast.warning('无法解析粘贴的文本，请检查括号是否配对')
+        return
+      }
+      if (tags.length === 0) {
+        toast.warning('没有解析出可用标签')
+        return
+      }
+      applySourceText(serializeSource({ version: 1, mode: direction, tags }))
+      toast.success('已解析为源码')
+      return
+    }
+    tagsRef.current?.appendStandardText(text)
   }
 
   const switchSide = (positive: boolean) => {
@@ -437,22 +510,26 @@ export const WorkspaceEditor = forwardRef<
     () => ({
       addPromptTag,
       undo: () => {
-        if (!sourceMode) {
+        if (sourceMode) {
+          undoSource()
+        } else {
           tagsRef.current?.undo()
         }
       },
       redo: () => {
-        if (!sourceMode) {
+        if (sourceMode) {
+          redoSource()
+        } else {
           tagsRef.current?.redo()
         }
       },
       collapseAll: () => tagsRef.current?.collapseAll(),
       uncollapseAll: () => tagsRef.current?.uncollapseAll(),
-      canUndo: !sourceMode && historyState.canUndo,
-      canRedo: !sourceMode && historyState.canRedo,
+      canUndo: sourceMode ? sourceHistory.canUndo : historyState.canUndo,
+      canRedo: sourceMode ? sourceHistory.canRedo : historyState.canRedo,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, historyState, sourceMode],
+    [value, historyState, sourceMode, sourceHistory.canUndo, sourceHistory.canRedo],
   )
 
   const addHistory = (text: string) => {
@@ -639,7 +716,9 @@ export const WorkspaceEditor = forwardRef<
           <div
             className={cn(
               'min-h-0 flex-1',
-              sourceMode ? 'hidden' : 'overflow-hidden rounded-md border border-border',
+              sourceMode
+                ? 'hidden'
+                : 'overflow-hidden rounded-md border border-border focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary/40',
             )}
           >
             <div className="size-full overflow-y-auto">
@@ -664,7 +743,7 @@ export const WorkspaceEditor = forwardRef<
                 error={sourceError}
                 status={sourceStatus.text}
                 statusBad={sourceStatus.bad}
-                onChange={setSourceText}
+                onChange={updateSourceText}
                 onFormat={formatSource}
                 onApply={applySource}
                 onCopySource={copySourceText}
@@ -680,15 +759,15 @@ export const WorkspaceEditor = forwardRef<
               </IconButton>
               <IconButton
                 label="撤回 (Ctrl+Z)"
-                disabled={sourceMode || !historyState.canUndo}
-                onClick={() => tagsRef.current?.undo()}
+                disabled={sourceMode ? !sourceHistory.canUndo : !historyState.canUndo}
+                onClick={() => (sourceMode ? undoSource() : tagsRef.current?.undo())}
               >
                 <Undo2 />
               </IconButton>
               <IconButton
                 label="重做 (Ctrl+Y)"
-                disabled={sourceMode || !historyState.canRedo}
-                onClick={() => tagsRef.current?.redo()}
+                disabled={sourceMode ? !sourceHistory.canRedo : !historyState.canRedo}
+                onClick={() => (sourceMode ? redoSource() : tagsRef.current?.redo())}
               >
                 <Redo2 />
               </IconButton>
@@ -702,6 +781,12 @@ export const WorkspaceEditor = forwardRef<
               </IconButton>
               <IconButton label="复制标准文本" onClick={copyEditor}>
                 <Copy />
+              </IconButton>
+              <IconButton
+                label={sourceMode ? '粘贴并解析为源码' : '粘贴标准文本'}
+                onClick={() => void pasteFromClipboard()}
+              >
+                <ClipboardPaste />
               </IconButton>
               <div className="mx-1 h-5 w-px bg-border" />
               <Button

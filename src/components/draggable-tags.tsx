@@ -51,6 +51,7 @@ import {
   isSpecialPromptTag,
   newId,
   promptTagToString,
+  stringToEditor,
   weightIsDefault,
 } from '@/lib/prompt-tag'
 import type {
@@ -69,6 +70,7 @@ export interface DraggableTagsHandle {
   redo: () => void
   commit: () => void
   apply: (next: PromptTag[]) => void
+  appendStandardText: (text: string) => boolean
 }
 
 export interface DraggableTagsProps {
@@ -431,9 +433,6 @@ function chipClass(tag: PromptTag, disabled: boolean, collected: boolean): strin
   if (isSpecialPromptTag(tag)) {
     return 'bg-tag-special text-tag-special-foreground'
   }
-  if (isLoraPromptTag(tag)) {
-    return 'bg-tag-selected text-tag-selected-foreground'
-  }
   return collected
     ? 'bg-tag-unselected text-tag-unselected-foreground'
     : 'bg-tag-new text-tag-new-foreground'
@@ -525,6 +524,10 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
     )
 
     const promptTexts = useMemo(() => new Set(prompts.map((item) => item.text)), [prompts])
+    const specialTexts = useMemo(
+      () => prompts.filter((item) => item.kind === 'special').map((item) => item.text),
+      [prompts],
+    )
 
     const apply = useCallback(
       (next: PromptTag[]) => {
@@ -532,6 +535,29 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
         onChange(next)
       },
       [history, onChange],
+    )
+
+    const appendStandardText = useCallback(
+      (text: string): boolean => {
+        const trimmed = text.trim()
+        if (trimmed.length === 0) {
+          return false
+        }
+        let parsed: PromptTag[]
+        try {
+          parsed = stringToEditor(trimmed, specialTexts)
+        } catch {
+          toast.warning('无法解析粘贴的文本，请检查括号是否配对')
+          return false
+        }
+        if (parsed.length === 0) {
+          return false
+        }
+        apply([...editor, ...parsed])
+        toast.success(`已粘贴 ${parsed.length} 个标签`)
+        return true
+      },
+      [apply, editor, specialTexts],
     )
 
     useEffect(() => {
@@ -582,8 +608,9 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
         },
         commit: () => history.commit(),
         apply,
+        appendStandardText,
       }),
-      [editor, history, onChange, apply],
+      [editor, history, onChange, apply, appendStandardText],
     )
 
     const isCollected = (tag: PromptTag): boolean =>
@@ -1780,10 +1807,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
         <>
           <div className="flex items-center gap-1.5 border-b border-border/70 pb-1.5">
             <span
-              className={cn(
-                'size-2 shrink-0 rounded-full ring-2 ring-background',
-                isLoraPromptTag(tag) ? 'bg-tag-selected' : 'bg-tag-unselected',
-              )}
+              className="size-2 shrink-0 rounded-full bg-tag-unselected ring-2 ring-background"
             />
             {titleInput}
             <button
@@ -1918,7 +1942,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([])
           }
         }}
-        className="flex min-h-8 flex-wrap content-start items-start gap-x-1 gap-y-0.5 p-1 outline-none"
+        className="flex min-h-full flex-wrap content-start items-start gap-x-1 gap-y-0.5 rounded-sm p-1 outline-none"
       >
         {editor.length === 0 ? (
           <span className="px-1 py-0.5 text-[11px] text-muted-foreground">
