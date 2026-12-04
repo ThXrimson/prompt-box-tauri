@@ -135,10 +135,12 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 
 - **画布**：组不包容器，直接渲染为「虚拟组头 + 子标签 + 虚拟组尾」；`data-group-head` / `data-group-tail` 标识组边界，
   子标签用圆点标记归属。组状态包含 `collapsed`，旧数据缺省为展开。
-- **粘贴**：只通过底部工具栏的粘贴按钮触发。画布模式用 `stringToEditor(text, specialTexts)` 解析后
+- **粘贴**：只通过底部工具栏的粘贴按钮触发（源码模式下 `Ctrl+Shift+V` 等价于该按钮）。画布模式用
+  `stringToEditor(text, specialTexts)` 解析后
   追加到末尾，必须走 `apply()`（先 `history.commit()`），保证一次粘贴只产生一条历史；源码模式同样解析
   标准文本，再 `serializeSourceFragment` 插入到光标处（有选区则替换选区），并记入源码历史
-  （`useEditorHistory`）。画布根节点用
+  （`useEditorHistory`）。`spliceSourceFragment` 需按行边界拼接：光标在行尾时吞掉原换行、行中时补前置换行，
+  不得在插入点产生空行。粘贴后恢复 textarea 的 `scrollTop/scrollLeft`，不要跟随光标跳到最后。画布根节点用
   `min-h-full` 铺满可视区，否则空白处点击/拖放会落到滚动容器而不是画布本身。
 - **源码撤销**：源码面板有独立历史；输入按 500ms 停顿合并成一条，粘贴/格式化各记一条，Ctrl+Z/Y 与
   工具栏按钮在源码模式下操作源码历史，画布模式下操作标签历史。`PromptSourceEditor` 不得拦截 Ctrl+Z/Y
@@ -153,6 +155,9 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 - **源码模式**：进入时 `serializeSource` 并记录进入前高度，高度设为当前可用最大值；退出时恢复该高度。
   源码未改时不做自动解析、不 `commit()`、不写历史；改动后应用只产生一条历史。源码面板是
   `<pre>` 高亮层 + 透明 `<textarea>` 覆盖层，需保持字体/行高/内边距一致并同步滚动；IME 组合期间显示 textarea 文本。
+  源码模式下 `Ctrl+F` 在编辑区右上角打开浮动的搜索/替换面板（大小写不敏感，匹配项在高亮层标记），
+  需在 document 监听中 `preventDefault` + `stopPropagation`，不要落到全局搜索。替换走 `onReplaceText`
+  （即 `applySourceText`），单次替换/全部替换各记一条源码历史；纯替换逻辑在 `replaceSourceMatches`。
 - **权重**：数值输入 + `−` / `+` / 重置，无滑块、无上下限（允许负数、超过 2）；空权重显示为 `1`。
 
 ## UI 约定

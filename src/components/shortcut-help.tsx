@@ -34,6 +34,20 @@ export const SHORTCUTS: ShortcutDef[] = [
     when: '工作区画布模式',
   },
   {
+    id: 'editor-source-paste',
+    keys: 'Ctrl+Shift+V',
+    description: '粘贴并解析为源码',
+    category: '编辑器',
+    when: '工作区源码模式',
+  },
+  {
+    id: 'editor-source-search',
+    keys: 'Ctrl+F',
+    description: '在源码中搜索',
+    category: '编辑器',
+    when: '工作区源码模式',
+  },
+  {
     id: 'tag-single-click',
     keys: '单击',
     description: '选中并打开检查器',

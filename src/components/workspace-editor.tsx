@@ -30,7 +30,7 @@ import { toast } from 'sonner'
 import { DraggableTags } from '@/components/draggable-tags'
 import type { DraggableTagsHandle } from '@/components/draggable-tags'
 import { PromptSourceEditor } from '@/components/prompt-source-editor'
-import type { SourceEditorError } from '@/components/prompt-source-editor'
+import type { PromptSourceEditorHandle, SourceEditorError } from '@/components/prompt-source-editor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -205,6 +205,7 @@ export const WorkspaceEditor = forwardRef<
 
   const tagsRef = useRef<DraggableTagsHandle | null>(null)
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const sourceEditorRef = useRef<PromptSourceEditorHandle | null>(null)
   const sourceTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const sourceOriginalRef = useRef('')
   const preSourceHeightRef = useRef(DEFAULT_HEIGHT)
@@ -468,6 +469,8 @@ export const WorkspaceEditor = forwardRef<
       const textarea = sourceTextareaRef.current
       const start = textarea?.selectionStart ?? sourceText.length
       const end = textarea?.selectionEnd ?? sourceText.length
+      const scrollTop = textarea?.scrollTop ?? 0
+      const scrollLeft = textarea?.scrollLeft ?? 0
       const fragment = serializeSourceFragment(tags)
       const { text: next, caret } = spliceSourceFragment(sourceText, start, end, fragment)
       applySourceText(next)
@@ -478,12 +481,63 @@ export const WorkspaceEditor = forwardRef<
         }
         target.focus()
         target.setSelectionRange(caret, caret)
+        // 聚焦与设置选区会让浏览器把光标滚动进可视区；恢复粘贴前的滚动位置，避免跳到最后。
+        target.scrollTop = scrollTop
+        target.scrollLeft = scrollLeft
       })
       toast.success('已解析为源码')
       return
     }
     tagsRef.current?.appendStandardText(text)
   }
+
+  const pasteRef = useRef(pasteFromClipboard)
+
+  useEffect(() => {
+    pasteRef.current = pasteFromClipboard
+  })
+
+  useEffect(() => {
+    if (!sourceMode) {
+      return
+    }
+    const handler = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.metaKey) {
+        return
+      }
+      const page = boxRef.current?.closest<HTMLElement>('[data-page]')
+      if (!page || page.hidden) {
+        return
+      }
+      const key = event.key.toLowerCase()
+      if (key === 'f' && !event.shiftKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) {
+          sourceEditorRef.current?.openSearch()
+        }
+        return
+      }
+      if (key !== 'v' || !event.shiftKey) {
+        return
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (
+        target &&
+        target !== sourceTextareaRef.current &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+      ) {
+        return
+      }
+      event.preventDefault()
+      if (event.repeat) {
+        return
+      }
+      void pasteRef.current()
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [sourceMode])
 
   const switchSide = (positive: boolean) => {
     if (sourceMode) {
@@ -754,12 +808,14 @@ export const WorkspaceEditor = forwardRef<
           {sourceMode ? (
             <div className="min-h-0 flex-1">
               <PromptSourceEditor
+                ref={sourceEditorRef}
                 value={sourceText}
                 textareaRef={sourceTextareaRef}
                 error={sourceError}
                 status={sourceStatus.text}
                 statusBad={sourceStatus.bad}
                 onChange={updateSourceText}
+                onReplaceText={applySourceText}
                 onFormat={formatSource}
                 onApply={applySource}
                 onCopySource={copySourceText}
@@ -799,7 +855,7 @@ export const WorkspaceEditor = forwardRef<
                 <Copy />
               </IconButton>
               <IconButton
-                label={sourceMode ? '粘贴并解析为源码' : '粘贴标准文本'}
+                label={sourceMode ? '粘贴并解析为源码 (Ctrl+Shift+V)' : '粘贴标准文本'}
                 onClick={() => void pasteFromClipboard()}
               >
                 <ClipboardPaste />

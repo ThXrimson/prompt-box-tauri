@@ -20,7 +20,9 @@ import type {
   SubTagPromptTag,
 } from './prompt-tag'
 import {
+  findSourceMatches,
   parseSource,
+  replaceSourceMatches,
   serializeSource,
   serializeSourceFragment,
   sourceErrorAt,
@@ -272,6 +274,55 @@ describe('source fragment paste', () => {
     const result = spliceSourceFragment(source, start, start + selected.length, fragment)
     expect(result.text).toBe('"a"\n"inserted"\n"b"\n')
     expect(result.caret).toBe(start + fragment.length)
+  })
+
+  it('does not leave a blank line when inserting at the end of a line', () => {
+    const source = '"a"\n"c"\n'
+    const atLineEnd = source.indexOf('"c"') + '"c"'.length
+    const result = spliceSourceFragment(source, atLineEnd, atLineEnd, fragment)
+    expect(result.text).toBe('"a"\n"c"\n"inserted"\n')
+
+    const selected = spliceSourceFragment(
+      source,
+      source.indexOf('"c"'),
+      atLineEnd,
+      fragment,
+    )
+    expect(selected.text).toBe('"a"\n"inserted"\n')
+  })
+
+  it('keeps existing blank lines when inserting at the start of an empty line', () => {
+    const source = '"a"\n\n"c"\n'
+    const start = source.indexOf('\n\n') + 1
+    const result = spliceSourceFragment(source, start, start, fragment)
+    expect(result.text).toBe('"a"\n"inserted"\n\n"c"\n')
+  })
+
+  it('breaks the line when the caret sits in the middle of a line', () => {
+    const source = '"a"\n"c"\n'
+    const start = source.indexOf('"c"') + 1
+    const result = spliceSourceFragment(source, start, start, fragment)
+    expect(result.text).toBe('"a"\n"\n"inserted"\nc"\n')
+  })
+})
+
+describe('source search', () => {
+  it('finds every case-insensitive match', () => {
+    expect(findSourceMatches('"A"\nlora "aB"\n// ab', 'a')).toEqual([1, 7, 10, 17])
+  })
+
+  it('does not overlap matches and ignores empty queries', () => {
+    expect(findSourceMatches('aaaa', 'aa')).toEqual([0, 2])
+    expect(findSourceMatches('aaaa', '')).toEqual([])
+    expect(findSourceMatches('aaaa', 'b')).toEqual([])
+  })
+
+  it('replaces every match in one pass', () => {
+    const source = 'a-b-a\na'
+    const matches = findSourceMatches(source, 'a')
+    expect(matches).toEqual([0, 4, 6])
+    expect(replaceSourceMatches(source, matches, 1, 'X')).toBe('X-b-X\nX')
+    expect(replaceSourceMatches(source, matches, 1, '')).toBe('-b-\n')
   })
 })
 

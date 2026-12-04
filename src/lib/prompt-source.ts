@@ -457,6 +457,38 @@ export function serializeSourceFragment(tags: PromptTag[]): string {
   return tags.length === 0 ? '' : `${tags.map((tag) => serializeTag(tag, '')).join('\n')}\n`
 }
 
+/** 源码面板搜索：大小写不敏感，返回所有匹配的起始下标。 */
+export function findSourceMatches(source: string, query: string): number[] {
+  if (query.length === 0) {
+    return []
+  }
+  const haystack = source.toLowerCase()
+  const needle = query.toLowerCase()
+  const matches: number[] = []
+  let index = haystack.indexOf(needle)
+  while (index !== -1) {
+    matches.push(index)
+    index = haystack.indexOf(needle, index + needle.length)
+  }
+  return matches
+}
+
+/** 把不重叠的匹配一次性替换为 replacement。 */
+export function replaceSourceMatches(
+  source: string,
+  matches: number[],
+  queryLength: number,
+  replacement: string,
+): string {
+  let result = ''
+  let last = 0
+  for (const start of matches) {
+    result += source.slice(last, start) + replacement
+    last = start + queryLength
+  }
+  return `${result}${source.slice(last)}`
+}
+
 /** 用片段替换 [start, end)；start === end 时即为光标处插入。caret 为插入后的光标位置。 */
 export function spliceSourceFragment(
   source: string,
@@ -464,8 +496,20 @@ export function spliceSourceFragment(
   end: number,
   fragment: string,
 ): { text: string; caret: number } {
+  const left = source.slice(0, start)
+  let right = source.slice(end)
+  // 片段自带结尾换行，所以光标落在行中间时只需补一个前置换行，片段之后天然位于行首。
+  const head = left.length > 0 && !left.endsWith('\n') ? '\n' : ''
+  if (right.startsWith('\n')) {
+    // 光标在行尾或选区止于行尾时，吃掉原本的行尾换行，避免插入点和片段之间空出一行。
+    // 光标位于空行行首时（left 以换行结尾且是纯插入）保留这个空行。
+    if (head !== '' || start !== end) {
+      right = right.slice(1)
+    }
+  }
+  const prefix = `${left}${head}${fragment}`
   return {
-    text: `${source.slice(0, start)}${fragment}${source.slice(end)}`,
-    caret: start + fragment.length,
+    text: `${prefix}${right}`,
+    caret: prefix.length,
   }
 }
