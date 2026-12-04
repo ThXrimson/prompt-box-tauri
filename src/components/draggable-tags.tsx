@@ -1305,7 +1305,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([tag.id])
           }}
           className={cn(
-            'relative inline-flex max-w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors select-none active:cursor-grabbing',
+            'relative inline-flex max-w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors select-none outline-none active:cursor-grabbing',
             chipClass(tag, disabled, collected),
             selected && 'ring-2 ring-ring',
             draggingIds.includes(tag.id) && 'opacity-50',
@@ -1402,7 +1402,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([group.id])
           }}
           className={cn(
-            'relative flex min-h-6 shrink-0 cursor-grab items-center gap-0.5 rounded-md border border-dashed bg-background/50 px-1.5 transition-colors select-none active:cursor-grabbing',
+            'relative flex min-h-6 shrink-0 cursor-grab items-center gap-0.5 rounded-md border border-dashed bg-background/50 px-1.5 transition-colors select-none outline-none active:cursor-grabbing',
             selected
               ? 'border-primary ring-1 ring-primary'
               : group.disabled
@@ -1503,7 +1503,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([group.id])
           }}
           className={cn(
-            'relative flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded transition-colors select-none active:cursor-grabbing',
+            'relative flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded transition-colors select-none outline-none active:cursor-grabbing',
             selected
               ? 'text-primary'
               : group.collapsed || group.disabled
@@ -1941,6 +1941,13 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
           if (!target.closest('[data-tag-id], [data-group-tail]')) {
             setSelectedIds([])
           }
+        }}
+        onBlur={(event) => {
+          const next = event.relatedTarget as HTMLElement | null
+          if (next?.closest('[data-prompt-inspector]') || (next && rootRef.current?.contains(next))) {
+            return
+          }
+          setSelectedIds([])
         }}
         className="flex min-h-full flex-wrap content-start items-start gap-x-1 gap-y-0.5 rounded-sm p-1 outline-none"
       >

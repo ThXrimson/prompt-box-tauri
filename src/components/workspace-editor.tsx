@@ -51,7 +51,13 @@ import {
   stringToSpecialPromptTag,
 } from '@/lib/prompt-tag'
 import type { GroupPromptTag, LoraPromptTag, PromptTag } from '@/lib/prompt-tag'
-import { parseSource, serializeSource, sourceErrorAt } from '@/lib/prompt-source'
+import {
+  parseSource,
+  serializeSource,
+  serializeSourceFragment,
+  sourceErrorAt,
+  spliceSourceFragment,
+} from '@/lib/prompt-source'
 import type { SourceDocument, SourceMode } from '@/lib/prompt-source'
 import type { Prompt } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -459,7 +465,20 @@ export const WorkspaceEditor = forwardRef<
         toast.warning('没有解析出可用标签')
         return
       }
-      applySourceText(serializeSource({ version: 1, mode: direction, tags }))
+      const textarea = sourceTextareaRef.current
+      const start = textarea?.selectionStart ?? sourceText.length
+      const end = textarea?.selectionEnd ?? sourceText.length
+      const fragment = serializeSourceFragment(tags)
+      const { text: next, caret } = spliceSourceFragment(sourceText, start, end, fragment)
+      applySourceText(next)
+      window.requestAnimationFrame(() => {
+        const target = sourceTextareaRef.current
+        if (!target) {
+          return
+        }
+        target.focus()
+        target.setSelectionRange(caret, caret)
+      })
       toast.success('已解析为源码')
       return
     }
@@ -494,13 +513,12 @@ export const WorkspaceEditor = forwardRef<
     } else if (prompt.kind === 'special') {
       next.push(stringToSpecialPromptTag(prompt.text))
     } else {
-      const tag = stringToEditor(prompt.text)[0]
-      if (tag) {
-        if (tag.kind === 'mono') {
-          tag.translation = prompt.translation
-        }
-        next.push(tag)
+      const tags = stringToEditor(prompt.text)
+      const firstMono = tags.find((tag) => tag.kind === 'mono')
+      if (firstMono) {
+        firstMono.translation = prompt.translation
       }
+      next.push(...tags)
     }
     updateEditor(next)
   }
@@ -716,9 +734,7 @@ export const WorkspaceEditor = forwardRef<
           <div
             className={cn(
               'min-h-0 flex-1',
-              sourceMode
-                ? 'hidden'
-                : 'overflow-hidden rounded-md border border-border focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary/40',
+              sourceMode ? 'hidden' : 'overflow-hidden rounded-md border border-border',
             )}
           >
             <div className="size-full overflow-y-auto">

@@ -137,7 +137,8 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
   子标签用圆点标记归属。组状态包含 `collapsed`，旧数据缺省为展开。
 - **粘贴**：只通过底部工具栏的粘贴按钮触发。画布模式用 `stringToEditor(text, specialTexts)` 解析后
   追加到末尾，必须走 `apply()`（先 `history.commit()`），保证一次粘贴只产生一条历史；源码模式同样解析
-  标准文本，再 `serializeSource` 整体替换源码面板，并记入源码历史（`useEditorHistory`）。画布根节点用
+  标准文本，再 `serializeSourceFragment` 插入到光标处（有选区则替换选区），并记入源码历史
+  （`useEditorHistory`）。画布根节点用
   `min-h-full` 铺满可视区，否则空白处点击/拖放会落到滚动容器而不是画布本身。
 - **源码撤销**：源码面板有独立历史；输入按 500ms 停顿合并成一条，粘贴/格式化各记一条，Ctrl+Z/Y 与
   工具栏按钮在源码模式下操作源码历史，画布模式下操作标签历史。`PromptSourceEditor` 不得拦截 Ctrl+Z/Y

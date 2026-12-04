@@ -451,3 +451,21 @@ export function serializeSource(doc: SourceDocument): string {
   }
   return `${lines.join('\n')}\n`
 }
+
+/** 只序列化标签行（无头部），用于在光标处插入或替换源码选区。 */
+export function serializeSourceFragment(tags: PromptTag[]): string {
+  return tags.length === 0 ? '' : `${tags.map((tag) => serializeTag(tag, '')).join('\n')}\n`
+}
+
+/** 用片段替换 [start, end)；start === end 时即为光标处插入。caret 为插入后的光标位置。 */
+export function spliceSourceFragment(
+  source: string,
+  start: number,
+  end: number,
+  fragment: string,
+): { text: string; caret: number } {
+  return {
+    text: `${source.slice(0, start)}${fragment}${source.slice(end)}`,
+    caret: start + fragment.length,
+  }
+}

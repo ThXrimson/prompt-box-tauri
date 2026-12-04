@@ -19,7 +19,13 @@ import type {
   SpecialPromptTag,
   SubTagPromptTag,
 } from './prompt-tag'
-import { parseSource, serializeSource, sourceErrorAt } from './prompt-source'
+import {
+  parseSource,
+  serializeSource,
+  serializeSourceFragment,
+  sourceErrorAt,
+  spliceSourceFragment,
+} from './prompt-source'
 
 function mono(text: string, extra: Partial<MonoPromptTag> = {}): MonoPromptTag {
   return {
@@ -242,6 +248,30 @@ describe('collapsed persistence semantics', () => {
     expect(legacy.collapsed).toBe(false)
     const child = legacy.subTags[0]
     expect(isMonoPromptTag(child) ? child.translation : '').toBe('')
+  })
+})
+
+describe('source fragment paste', () => {
+  const fragment = serializeSourceFragment([mono('inserted')])
+
+  it('inserts at the caret when nothing is selected', () => {
+    const source = '"a"\n"c"\n'
+    const start = source.indexOf('"c"')
+    const result = spliceSourceFragment(source, start, start, fragment)
+    expect(result.text).toBe('"a"\n"inserted"\n"c"\n')
+    expect(result.caret).toBe(start + fragment.length)
+
+    const atEnd = spliceSourceFragment(source, source.length, source.length, fragment)
+    expect(atEnd.text).toBe(`${source}"inserted"\n`)
+  })
+
+  it('replaces the selected text when a range is selected', () => {
+    const source = '"a"\n"old"\n"b"\n'
+    const start = source.indexOf('"old"')
+    const selected = '"old"\n'
+    const result = spliceSourceFragment(source, start, start + selected.length, fragment)
+    expect(result.text).toBe('"a"\n"inserted"\n"b"\n')
+    expect(result.caret).toBe(start + fragment.length)
   })
 })
 
