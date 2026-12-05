@@ -34,6 +34,13 @@ export const SHORTCUTS: ShortcutDef[] = [
     when: '工作区画布模式',
   },
   {
+    id: 'editor-copy-standard',
+    keys: 'Ctrl+Shift+C',
+    description: '复制标准 Prompt 文本（选中标签或组时仅复制选中项）',
+    category: '编辑器',
+    when: '工作区',
+  },
+  {
     id: 'editor-source-paste',
     keys: 'Ctrl+Shift+V',
     description: '粘贴并解析为源码',

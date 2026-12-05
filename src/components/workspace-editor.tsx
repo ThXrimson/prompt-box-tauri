@@ -46,6 +46,7 @@ import {
   isLoraString,
   newEolPromptTag,
   normalizePromptTags,
+  selectedTagsToString,
   stringToEditor,
   stringToLoraPromptTag,
   stringToSpecialPromptTag,
@@ -75,6 +76,7 @@ export interface WorkspaceEditorHandle {
   redo: () => void
   collapseAll: () => void
   uncollapseAll: () => void
+  copyStandard: () => void
   canUndo: boolean
   canRedo: boolean
 }
@@ -577,6 +579,23 @@ export const WorkspaceEditor = forwardRef<
     updateEditor(next)
   }
 
+  const copyStandard = () => {
+    if (sourceMode) {
+      copySourceStandard()
+      return
+    }
+    const selectedIds = tagsRef.current?.getSelectedIds() ?? []
+    const text =
+      selectedIds.length > 0
+        ? selectedTagsToString(value, selectedIds, removeLora)
+        : editorToString(value, true, removeLora, false)
+    if (text.trim().length === 0) {
+      toast.warning('没有可复制的文本')
+      return
+    }
+    void copyText(text)
+  }
+
   useImperativeHandle(
     ref,
     () => ({
@@ -597,11 +616,12 @@ export const WorkspaceEditor = forwardRef<
       },
       collapseAll: () => tagsRef.current?.collapseAll(),
       uncollapseAll: () => tagsRef.current?.uncollapseAll(),
+      copyStandard,
       canUndo: sourceMode ? sourceHistory.canUndo : historyState.canUndo,
       canRedo: sourceMode ? sourceHistory.canRedo : historyState.canRedo,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [value, historyState, sourceMode, sourceHistory.canUndo, sourceHistory.canRedo],
+    [value, historyState, sourceMode, sourceHistory.canUndo, sourceHistory.canRedo, removeLora],
   )
 
   const addHistory = (text: string) => {

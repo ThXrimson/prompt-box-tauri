@@ -300,6 +300,32 @@ export function editorToString(
   return segments.join('')
 }
 
+/**
+ * Standard text for the selected editor entries. A selected group contributes
+ * its child tags; a selected child inside an unselected group contributes only
+ * itself. Entries keep editor order and disabled entries are omitted.
+ */
+export function selectedTagsToString(
+  editor: PromptTag[],
+  selectedIds: Iterable<string>,
+  removeLora: boolean = false,
+): string {
+  const wanted = new Set(selectedIds)
+  const selected: PromptTag[] = []
+  for (const tag of editor) {
+    if (wanted.has(tag.id)) {
+      selected.push(tag)
+    } else if (isGroupPromptTag(tag)) {
+      for (const sub of tag.subTags) {
+        if (wanted.has(sub.id)) {
+          selected.push(sub)
+        }
+      }
+    }
+  }
+  return editorToString(selected, true, removeLora, false)
+}
+
 export function stringToMonoPromptTag(value: string): MonoPromptTag {
   const str = value.trim()
   const brackets: Bracket[] = []

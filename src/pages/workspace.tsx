@@ -64,6 +64,9 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
       } else if (event.key === 'y') {
         event.preventDefault()
         editorRef.current?.redo()
+      } else if (event.shiftKey && event.key.toLowerCase() === 'c') {
+        event.preventDefault()
+        editorRef.current?.copyStandard()
       }
     }
     document.addEventListener('keydown', handler)

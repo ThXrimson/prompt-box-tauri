@@ -71,6 +71,7 @@ export interface DraggableTagsHandle {
   commit: () => void
   apply: (next: PromptTag[]) => void
   appendStandardText: (text: string) => boolean
+  getSelectedIds: () => string[]
 }
 
 export interface DraggableTagsProps {
@@ -609,8 +610,9 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
         commit: () => history.commit(),
         apply,
         appendStandardText,
+        getSelectedIds: () => selectedIds,
       }),
-      [editor, history, onChange, apply, appendStandardText],
+      [editor, history, onChange, apply, appendStandardText, selectedIds],
     )
 
     const isCollected = (tag: PromptTag): boolean =>

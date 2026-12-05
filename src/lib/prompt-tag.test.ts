@@ -14,6 +14,7 @@ import {
   isSpecialPromptTag,
   normalizePromptTags,
   promptTagToString,
+  selectedTagsToString,
   stringToEditor,
   stringToLoraPromptTag,
   stringToMonoPromptTag,
@@ -93,6 +94,30 @@ describe('groups', () => {
     expect(group.subTags.every((sub) => sub.disabled)).toBe(true)
     expect(editorToString(editor, false)).toBe('~~【场景】~~cat~~, ~~dog~~【/】~~')
     expect(editorToString(editor, true)).toBe('')
+  })
+})
+
+describe('selectedTagsToString', () => {
+  it('copies only the selected tag', () => {
+    const editor = stringToEditor('cat, dog')
+    expect(selectedTagsToString(editor, [editor[0].id])).toBe('cat')
+  })
+
+  it('expands a selected group to its child tags', () => {
+    const editor = stringToEditor('【场景】cat, dog【/】')
+    expect(selectedTagsToString(editor, [editor[0].id])).toBe('cat, dog')
+  })
+
+  it('keeps editor order and deduplicates a group with one of its children', () => {
+    const editor = stringToEditor('cat, 【场景】dog, bird【/】, eel')
+    const group = editor[1]
+    if (!isGroupPromptTag(group)) {
+      throw new Error('expected group')
+    }
+    expect(
+      selectedTagsToString(editor, [editor[2].id, group.id, group.subTags[0].id]),
+    ).toBe('dog, bird, eel')
+    expect(selectedTagsToString(editor, [group.subTags[1].id])).toBe('bird')
   })
 })
 
