@@ -75,6 +75,7 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 
 **不变式**
 - 提示词 `text` 全局唯一、标签 `text` 全局唯一、模型 `name` 全局唯一；冲突返回 `EXISTS` 且**不做任何修改**。
+- 提示词/工作区的 `tagIds` 元素唯一：加载清理与所有写路径都会按首次出现去重，左侧标签列表因此不会出现重复的「未分类」。
 - 级联删除：示例 → 清 `prompt.exampleIds` / `model.exampleIds` + 删其图片记录与文件；图片 → 清 `example.imageIds` + 删文件；
   标签 → 清 `prompt.tagIds` / `workspace.tagIds`；提示词/模型/工作区无下游。
 - 模型库与 `prompt.baseModels` **完全独立**：提示词的「适用模型」是普通字符串数组，候选由前端从全部提示词在线汇总；

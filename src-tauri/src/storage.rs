@@ -27,6 +27,15 @@ pub fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
+/// Drop duplicate ids in place, keeping the first occurrence.
+/// Returns `true` when at least one duplicate was removed.
+pub fn dedup_ids(ids: &mut Vec<String>) -> bool {
+    let mut seen = std::collections::HashSet::with_capacity(ids.len());
+    let before = ids.len();
+    ids.retain(|id| seen.insert(id.clone()));
+    ids.len() != before
+}
+
 #[derive(Debug)]
 pub struct Data {
     pub prompts: Vec<Prompt>,
@@ -272,6 +281,7 @@ pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
         prompt
             .example_ids
             .retain(|id| example_ids.iter().any(|valid| valid == id));
+        dedup_ids(&mut prompt.tag_ids);
         if prompt.tag_ids.len() + prompt.example_ids.len() != before {
             prompts_changed = true;
         }
@@ -286,6 +296,7 @@ pub fn run_consistency_cleanup(data: &mut Data) -> Vec<&'static str> {
         workspace
             .tag_ids
             .retain(|id| tag_ids.iter().any(|valid| valid == id));
+        dedup_ids(&mut workspace.tag_ids);
         if workspace.tag_ids.len() != before {
             workspaces_changed = true;
         }
@@ -389,6 +400,7 @@ mod tests {
     use super::*;
     use crate::models::{
         NewExample, NewModel, NewPrompt, NewWorkspace, UpdateModel, UpdatePrompt, UpdateTag,
+        UpdateWorkspace,
     };
     use crate::service;
 
@@ -824,6 +836,98 @@ mod tests {
         assert!(data.examples[0].image_ids.is_empty());
         assert_eq!(data.examples[0].id, example.id);
         assert!(data.models[0].example_ids.is_empty());
+    }
+
+    #[test]
+    fn cleanup_dedupes_tag_ids_preserving_order() {
+        let (_dir, mut data) = temp_state();
+        let a = service::create_tags(&mut data, vec!["a".to_string()])
+            .expect("tag")
+            .remove(0);
+        let b = service::create_tags(&mut data, vec!["b".to_string()])
+            .expect("tag")
+            .remove(0);
+        service::create_prompts(&mut data, vec![prompt_with("p")]).expect("prompt");
+        service::create_workspaces(&mut data, vec![NewWorkspace::default()]).expect("workspace");
+        // Simulate data persisted by an older client: valid but duplicated ids.
+        data.prompts[0].tag_ids = vec![a.id.clone(), b.id.clone(), a.id.clone()];
+        data.workspaces[0].tag_ids = vec![
+            UNCATEGORIZED.to_string(),
+            b.id.clone(),
+            UNCATEGORIZED.to_string(),
+            a.id.clone(),
+            b.id.clone(),
+        ];
+
+        let changed = run_consistency_cleanup(&mut data);
+
+        assert_eq!(changed, vec!["prompt", "workspace"]);
+        assert_eq!(data.prompts[0].tag_ids, vec![a.id.clone(), b.id.clone()]);
+        assert_eq!(
+            data.workspaces[0].tag_ids,
+            vec![UNCATEGORIZED.to_string(), b.id.clone(), a.id.clone()]
+        );
+    }
+
+    #[test]
+    fn service_dedupes_tag_ids_on_write() {
+        let (_dir, mut data) = temp_state();
+        let tag = service::create_tags(&mut data, vec!["a".to_string()])
+            .expect("tag")
+            .remove(0);
+        let duplicated = vec![tag.id.clone(), tag.id.clone()];
+
+        let prompt = service::create_prompts(
+            &mut data,
+            vec![NewPrompt {
+                text: "p".to_string(),
+                tag_ids: Some(duplicated.clone()),
+                ..Default::default()
+            }],
+        )
+        .expect("prompt")
+        .remove(0);
+        assert_eq!(prompt.tag_ids, vec![tag.id.clone()]);
+
+        service::update_prompts(
+            &mut data,
+            vec![UpdatePrompt {
+                id: prompt.id,
+                tag_ids: Some(duplicated.clone()),
+                ..Default::default()
+            }],
+        )
+        .expect("update prompt");
+        assert_eq!(data.prompts[0].tag_ids, vec![tag.id.clone()]);
+
+        let workspace = service::create_workspaces(
+            &mut data,
+            vec![NewWorkspace {
+                tag_ids: Some(vec![
+                    UNCATEGORIZED.to_string(),
+                    UNCATEGORIZED.to_string(),
+                    tag.id.clone(),
+                ]),
+                ..Default::default()
+            }],
+        )
+        .expect("workspace")
+        .remove(0);
+        assert_eq!(
+            workspace.tag_ids,
+            vec![UNCATEGORIZED.to_string(), tag.id.clone()]
+        );
+
+        service::update_workspaces(
+            &mut data,
+            vec![UpdateWorkspace {
+                id: workspace.id,
+                tag_ids: Some(duplicated),
+                ..Default::default()
+            }],
+        )
+        .expect("update workspace");
+        assert_eq!(data.workspaces[0].tag_ids, vec![tag.id.clone()]);
     }
 
     #[test]

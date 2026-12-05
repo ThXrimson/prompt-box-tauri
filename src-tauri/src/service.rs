@@ -3,7 +3,7 @@ use crate::models::{
     Tag, UpdateExample, UpdateImage, UpdateModel, UpdatePrompt, UpdateTag, UpdateWorkspace,
     Workspace,
 };
-use crate::storage::{now_ms, Data};
+use crate::storage::{dedup_ids, now_ms, Data};
 
 pub fn require_text(value: &str, field: &str) -> ApiResult<String> {
     let trimmed = value.trim();
@@ -11,6 +11,11 @@ pub fn require_text(value: &str, field: &str) -> ApiResult<String> {
         return Err(ApiError::invalid_param(format!("{field}不能为空")));
     }
     Ok(trimmed.to_string())
+}
+
+fn unique_tag_ids(mut ids: Vec<String>) -> Vec<String> {
+    dedup_ids(&mut ids);
+    ids
 }
 
 pub fn create_prompts(data: &mut Data, prompts: Vec<NewPrompt>) -> ApiResult<Vec<Prompt>> {
@@ -34,7 +39,7 @@ pub fn create_prompts(data: &mut Data, prompts: Vec<NewPrompt>) -> ApiResult<Vec
             related_texts: input.related_texts.unwrap_or_default(),
             base_models: input.base_models.unwrap_or_default(),
             model_ids: Vec::new(),
-            tag_ids: input.tag_ids.unwrap_or_default(),
+            tag_ids: unique_tag_ids(input.tag_ids.unwrap_or_default()),
             example_ids: input.example_ids.unwrap_or_default(),
             rate: input.rate.unwrap_or(0),
             create_time: now,
@@ -89,7 +94,7 @@ pub fn update_prompts(data: &mut Data, prompts: Vec<UpdatePrompt>) -> ApiResult<
             next.base_models = value;
         }
         if let Some(value) = input.tag_ids {
-            next.tag_ids = value;
+            next.tag_ids = unique_tag_ids(value);
         }
         if let Some(value) = input.example_ids {
             next.example_ids = value;
@@ -405,7 +410,7 @@ pub fn create_workspaces(
             name: input.name.unwrap_or_default(),
             positive: input.positive.unwrap_or_default(),
             negative: input.negative.unwrap_or_default(),
-            tag_ids: input.tag_ids.unwrap_or_default(),
+            tag_ids: unique_tag_ids(input.tag_ids.unwrap_or_default()),
             create_time: now,
             update_time: now,
         })
@@ -439,7 +444,7 @@ pub fn update_workspaces(
             next.negative = value;
         }
         if let Some(value) = input.tag_ids {
-            next.tag_ids = value;
+            next.tag_ids = unique_tag_ids(value);
         }
         next.update_time = now;
         data.workspaces[index] = next.clone();
