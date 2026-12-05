@@ -32,11 +32,15 @@ export function PromptCard({
         }
       }}
       className={cn(
-        'relative flex w-full min-w-0 gap-1 rounded-md p-1.5 ring-1 ring-black/5 transition-colors ring-inset dark:ring-white/10',
-        selected
-          ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
-          : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',
-        glowing && 'prompt-glow',
+        'relative flex w-full min-w-0 gap-1 rounded-md p-1.5 transition-colors',
+        glowing
+          ? 'bg-tag-special text-tag-special-foreground ring-2 ring-tag-special-accent ring-inset hover:brightness-105'
+          : cn(
+              'ring-1 ring-black/5 ring-inset dark:ring-white/10',
+              selected
+                ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
+                : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',
+            ),
       )}
     >
       <div className="absolute top-px right-1 flex items-center gap-1">

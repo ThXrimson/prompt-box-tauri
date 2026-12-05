@@ -184,22 +184,6 @@
   background: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
 }
 
-@keyframes glow {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--ring) 70%, transparent);
-  }
-  40% {
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 55%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-  }
-}
-
-.prompt-glow {
-  animation: glow 1s ease-out 2;
-}
-
 mark {
   background: color-mix(in oklab, var(--tag-special) 45%, transparent);
   color: inherit;

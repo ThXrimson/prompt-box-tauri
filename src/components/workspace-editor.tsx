@@ -962,7 +962,7 @@ export const WorkspaceEditor = forwardRef<
                 )}
               </div>
               {suggestionsOpen && suggestions.length > 0 && !sourceMode ? (
-                <div className="absolute top-full right-0 left-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+                <div className="absolute right-0 bottom-full left-0 z-30 mb-1 max-h-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
                   {suggestions.map((item, index) => (
                     <div
                       key={item}

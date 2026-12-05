@@ -1,5 +1,5 @@
 import { ChevronRight, Info, Plus, Trash2 } from 'lucide-react'
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
@@ -23,6 +23,49 @@ export interface TagCollectionHandle {
   selectPrompt: (promptId: string) => void
 }
 
+const CARD_MIN_WIDTH = 190
+const CARD_GAP = 6
+// `w-90` (360px) + `ml-2` (8px) of the detail panel, i.e. how much wider the
+// list gets when the panel is closed.
+const DETAIL_PANEL_SPACE = 368
+
+function columnCount(width: number, minWidth: number) {
+  return Math.max(1, Math.floor((width + CARD_GAP) / (minWidth + CARD_GAP)))
+}
+
+/**
+ * `auto-fill` changes the column count at discrete widths, so a threshold can
+ * land right at the end of the panel animation (cards suddenly move rows).
+ * Shift the thresholds so both animation endpoints are the same distance away
+ * from the nearest column change. The endpoint column counts of the 190px
+ * baseline are preserved, so resting card sizes do not change.
+ */
+function balancedCardMinWidth(closedWidth: number, openWidth: number) {
+  const closedCount = columnCount(closedWidth, CARD_MIN_WIDTH)
+  const openCount = columnCount(openWidth, CARD_MIN_WIDTH)
+  const boundaries = closedCount - openCount
+  if (boundaries <= 0 || openWidth <= 0) {
+    return CARD_MIN_WIDTH
+  }
+  // Equal margins: first column change is `margin` above the open width, the
+  // last one is `margin` below the closed width.
+  const minWidth =
+    (closedWidth +
+      openWidth -
+      2 * openCount * CARD_GAP -
+      (boundaries - 1) * CARD_GAP) /
+    (2 * openCount + boundaries + 1)
+  if (
+    !Number.isFinite(minWidth) ||
+    minWidth <= 0 ||
+    columnCount(closedWidth, minWidth) !== closedCount ||
+    columnCount(openWidth, minWidth) !== openCount
+  ) {
+    return CARD_MIN_WIDTH
+  }
+  return Math.round(minWidth * 100) / 100
+}
+
 export const TagCollection = forwardRef<
   TagCollectionHandle,
   {
@@ -37,9 +80,18 @@ export const TagCollection = forwardRef<
 
   const [input, setInput] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [panelOpen, setPanelOpen] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-  const [glowingId, setGlowingId] = useState<string | null>(null)
+  const [glow, setGlow] = useState<{ id: string; nonce: number } | null>(null)
+  const glowNonce = useRef(0)
+  const scrolledGlow = useRef(0)
   const cardRefs = useRef(new Map<string, HTMLDivElement>())
+  const gridRef = useRef<HTMLDivElement | null>(null)
+  const gridObserverRef = useRef<ResizeObserver | null>(null)
+  const [cardMinWidth, setCardMinWidth] = useState(CARD_MIN_WIDTH)
+  const panelOpenRef = useRef(false)
+  const panelAnimating = useRef(false)
+  const panelAnimTimer = useRef(0)
 
   const tagPrompts = useMemo(() => {
     if (tag.id === UNCATEGORIZED) {
@@ -97,21 +149,82 @@ export const TagCollection = forwardRef<
     return map
   }, [visible, examples, images])
 
-  useImperativeHandle(ref, () => ({
-    scrollPromptIntoView: (text: string) => {
-      setInput('')
-      const element = cardRefs.current.get(text)
+  useEffect(() => {
+    if (!glow || scrolledGlow.current === glow.nonce) {
+      return
+    }
+    const element = cardRefs.current.get(glow.id)
+    if (!element) {
+      return
+    }
+    scrolledGlow.current = glow.nonce
+    element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+  }, [glow, tag.id, visible])
+
+  useEffect(() => {
+    if (panelOpen || !selectedId) {
+      return
+    }
+    const timer = window.setTimeout(() => setSelectedId(null), 220)
+    return () => window.clearTimeout(timer)
+  }, [panelOpen, selectedId])
+
+  const syncCardMinWidth = useCallback(() => {
+    const grid = gridRef.current
+    if (!grid) {
+      return
+    }
+    const width = grid.clientWidth
+    if (width <= 0) {
+      return
+    }
+    const closedWidth = panelOpenRef.current ? width + DETAIL_PANEL_SPACE : width
+    setCardMinWidth(balancedCardMinWidth(closedWidth, closedWidth - DETAIL_PANEL_SPACE))
+  }, [])
+
+  const attachGrid = useCallback(
+    (element: HTMLDivElement | null) => {
+      gridRef.current = element
+      gridObserverRef.current?.disconnect()
+      gridObserverRef.current = null
       if (!element) {
         return
       }
-      element.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
-      const prompt = prompts.find((item) => item.text === text)
-      if (prompt) {
-        setGlowingId(prompt.id)
-        window.setTimeout(() => setGlowingId(null), 2000)
-      }
+      const observer = new ResizeObserver(() => {
+        if (!panelAnimating.current) {
+          syncCardMinWidth()
+        }
+      })
+      observer.observe(element)
+      gridObserverRef.current = observer
+      syncCardMinWidth()
     },
-    selectPrompt: (promptId: string) => setSelectedId(promptId),
+    [syncCardMinWidth],
+  )
+
+  useEffect(() => {
+    panelOpenRef.current = panelOpen
+  }, [panelOpen])
+
+  useEffect(
+    () => () => {
+      gridObserverRef.current?.disconnect()
+      window.clearTimeout(panelAnimTimer.current)
+    },
+    [],
+  )
+
+  useImperativeHandle(ref, () => ({
+    scrollPromptIntoView: (text: string) => {
+      setInput('')
+      const prompt = prompts.find((item) => item.text === text)
+      if (!prompt) {
+        return
+      }
+      glowNonce.current += 1
+      setGlow({ id: prompt.id, nonce: glowNonce.current })
+    },
+    selectPrompt: (promptId: string) => openDetail(promptId),
   }))
 
   const addOrFilter = async () => {
@@ -166,6 +279,26 @@ export const TagCollection = forwardRef<
     }
   }
 
+  const markPanelAnimating = () => {
+    panelAnimating.current = true
+    window.clearTimeout(panelAnimTimer.current)
+    panelAnimTimer.current = window.setTimeout(() => {
+      panelAnimating.current = false
+      syncCardMinWidth()
+    }, 220)
+  }
+
+  const openDetail = (promptId: string) => {
+    setSelectedId(promptId)
+    setPanelOpen(true)
+    markPanelAnimating()
+  }
+
+  const closeDetail = () => {
+    setPanelOpen(false)
+    markPanelAnimating()
+  }
+
   const deletePrompt = async (promptId: string) => {
     const ok = await confirm({
       title: '确定删除此提示词？',
@@ -175,7 +308,7 @@ export const TagCollection = forwardRef<
     if (!ok) {
       return
     }
-    setSelectedId(null)
+    closeDetail()
     try {
       await useDataStore.getState().prompt.delete(promptId)
       toast.success('成功删除提示词')
@@ -186,10 +319,10 @@ export const TagCollection = forwardRef<
 
   return (
     <div
-      className="flex h-full min-h-0 gap-2 rounded-lg border border-border bg-card p-2"
+      className="flex h-full min-h-0 rounded-lg border border-border bg-card p-2"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
-          setSelectedId(null)
+          closeDetail()
         }
       }}
     >
@@ -233,37 +366,44 @@ export const TagCollection = forwardRef<
         </div>
 
         <div
-          className="min-h-0 flex-1 overflow-y-auto pr-1"
+          className="min-h-0 flex-1 overflow-y-auto pr-1 [scrollbar-gutter:stable]"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
-              setSelectedId(null)
+              closeDetail()
             }
           }}
         >
           {visible.length === 0 ? (
             <EmptyState icon={Plus} title="暂无提示词" />
           ) : (
-            <div className="grid gap-1.5 [grid-template-columns:repeat(auto-fit,minmax(190px,1fr))]">
+            <div
+              ref={attachGrid}
+              className="grid gap-1.5"
+              style={{
+                gridTemplateColumns: `repeat(auto-fill, minmax(${cardMinWidth}px, 1fr))`,
+              }}
+            >
               {visible.map((prompt) => (
                 <div
                   key={prompt.id}
                   ref={(element) => {
                     if (element) {
-                      cardRefs.current.set(prompt.text, element)
+                      cardRefs.current.set(prompt.id, element)
                     } else {
-                      cardRefs.current.delete(prompt.text)
+                      cardRefs.current.delete(prompt.id)
                     }
                   }}
                   className="min-w-0"
+                  onClick={() => setGlow(null)}
                 >
                   <PromptCard
                     prompt={prompt}
                     selected={usedPromptIds.includes(prompt.id)}
                     imageFileName={imageFileNames.get(prompt.id)}
-                    glowing={glowingId === prompt.id}
+                    glowing={glow?.id === prompt.id}
                     onAddToWorkspace={() => onAddToWorkspace(structuredClone(prompt))}
                     onRemove={() => void removeTag(prompt.id)}
-                    onSelect={() => setSelectedId(prompt.id)}
+                    onSelect={() => openDetail(prompt.id)}
                     onPreview={() => {
                       const fileName = imageFileNames.get(prompt.id)
                       if (fileName) {
@@ -278,33 +418,40 @@ export const TagCollection = forwardRef<
         </div>
       </div>
 
-      {selectedId ? (
-        <div className={cn('flex min-h-0 w-90 shrink-0 flex-col gap-2')}>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border p-2">
-            <PromptDetail promptId={selectedId} />
-          </div>
-          <div className="flex gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => setSelectedId(null)}
-            >
-              <ChevronRight />
-              收起
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              className="flex-3"
-              onClick={() => void deletePrompt(selectedId)}
-            >
-              <Trash2 />
-              删除
-            </Button>
-          </div>
+      <div
+        aria-hidden={!panelOpen}
+        className={cn(
+          'min-h-0 shrink-0 overflow-hidden transition-[width,margin-left] duration-200',
+          panelOpen
+            ? 'ml-2 w-90 ease-out'
+            : 'ml-0 w-0 ease-[cubic-bezier(0.25,1,0.5,1)]',
+        )}
+      >
+        <div className="flex h-full w-90 flex-col gap-2">
+          {selectedId ? (
+            <>
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border p-2">
+                <PromptDetail promptId={selectedId} />
+              </div>
+              <div className="flex gap-1">
+                <Button variant="outline" size="sm" className="flex-1" onClick={closeDetail}>
+                  <ChevronRight />
+                  收起
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="flex-3"
+                  onClick={() => void deletePrompt(selectedId)}
+                >
+                  <Trash2 />
+                  删除
+                </Button>
+              </div>
+            </>
+          ) : null}
         </div>
-      ) : null}
+      </div>
 
       <Lightbox
         open={previewUrl !== null}
