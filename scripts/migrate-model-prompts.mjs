@@ -70,10 +70,16 @@ function parseArgs(argv) {
   }
 
   if (!options.dataDir) {
-    const configPath = process.env.APPDATA
-      ? path.join(process.env.APPDATA, 'com.thxrimson.prompt-box', 'config.json')
-      : ''
-    if (configPath && fs.existsSync(configPath)) {
+    const repoRoot = path.resolve(import.meta.dirname, '..')
+    const configCandidates = [
+      path.join(repoRoot, 'src-tauri', 'target', 'release', 'config.json'),
+      path.join(repoRoot, 'src-tauri', 'target', 'debug', 'config.json'),
+      process.env.APPDATA
+        ? path.join(process.env.APPDATA, 'com.thxrimson.prompt-box', 'config.json')
+        : '',
+    ]
+    const configPath = configCandidates.find((candidate) => candidate && fs.existsSync(candidate))
+    if (configPath) {
       try {
         const config = JSON.parse(fs.readFileSync(configPath, 'utf8'))
         options.dataDir = config.dataDir ?? ''

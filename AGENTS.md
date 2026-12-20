@@ -11,7 +11,7 @@ npm run build                              # tsc -b && vite build（提交前必
 npm test                                   # Vitest
 cargo test --manifest-path src-tauri/Cargo.toml
 npx oxlint                                 # 目标：0 error
-npm run tauri build                        # 产物 src-tauri/target/release/prompt-box.exe
+npm run build:release                      # MSI + portable zip（src-tauri/target/release/bundle/{msi,portable}/）
 ```
 
 只 Windows 版验证过（`msvc`、WebView2）。`dist/`、`node_modules/`、`target/`、`data/` 均已被忽略，不要提交。
@@ -55,8 +55,9 @@ npm run tauri build                        # 产物 src-tauri/target/release/pro
 `images/.thumbs/<原文件名>/<宽度>.png` 是可删除的缩略图缓存。
 每次变更立即落盘，前端**没有**自动保存定时器。
 
-**目录解析优先级**：`PROMPT_BOX_DATA_DIR` 环境变量 > `<app_config_dir>/config.json` 的 `{ "dataDir": "..." }` >
-`<app_data_dir>/data`。配置的目录不存在时记 warn 并回退默认目录（不崩溃、不改写配置）。
+**目录解析优先级**：`PROMPT_BOX_DATA_DIR` 环境变量 > `<exe_dir>/config.json` 的 `{ "dataDir": "..." }` >
+`<exe_dir>/data`。exe 目录不可写（如 MSI 安装在 `Program Files`）时，配置与默认数据目录分别回退
+`<app_config_dir>/config.json` 与 `<app_data_dir>/data`。配置的目录不存在时记 warn 并回退默认目录（不崩溃、不改写配置）。
 `first_run` = 配置文件不存在 **且** 环境变量未设置。展示/写回路径前用 `display_path()` 去掉 Windows 的 `\\?\` 前缀。
 
 **命令**（共 27 个，新增必须同时登记到 `lib.rs::generate_handler!` 与前端 `call()`）：

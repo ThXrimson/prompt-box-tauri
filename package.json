@@ -9,6 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",
+    "build:release": "tauri build --bundles msi && node scripts/package-portable.mjs",
+    "package:portable": "node scripts/package-portable.mjs",
     "test": "vitest run",
     "migrate:models": "node scripts/migrate-model-prompts.mjs"
   },

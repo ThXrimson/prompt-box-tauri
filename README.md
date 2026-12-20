@@ -14,10 +14,16 @@ npm run tauri dev
 ## 构建
 
 ```bash
-npm run tauri build
+npm run build:release
 ```
 
-产物位于 `src-tauri/target/release/`。
+产物：
+
+- MSI 安装包：`src-tauri/target/release/bundle/msi/Prompt Box_<version>_x64_en-US.msi`
+- 便携版：`src-tauri/target/release/bundle/portable/Prompt Box_<version>_x64_portable.zip`
+  （内含 `prompt-box.exe`，解压到任意目录即可使用；每个副本目录独立保存配置与数据）
+
+`npm run tauri build` 只生成 MSI；`npm run package:portable` 可在已有 release exe 时单独重打便携包。
 
 ## 测试
 
@@ -32,9 +38,10 @@ cargo test --manifest-path src-tauri/Cargo.toml
 `workspace.json` / `model.json` 与 `images/`，不做复制。
 
 - 首次启动会提示选择旧版 prompt-box 的 `data` 目录，或使用空库。
-- 选择结果记录在 `<app_config_dir>/config.json`：`{ "dataDir": "..." }`。
+- 选择结果记录在 `<exe_dir>/config.json`：`{ "dataDir": "..." }`，便携版每个副本目录互相独立。
+- 可执行文件目录不可写时（如 MSI 安装到 `Program Files`）回退到 `<app_config_dir>/config.json`，默认数据目录回退到 `<app_data_dir>/data`。
 - 环境变量 `PROMPT_BOX_DATA_DIR` 优先级最高，会覆盖界面中的选择。
-- 设置面板可随时切换目录或恢复默认目录（默认 `<app_data_dir>/data`）。
+- 设置面板可随时切换目录或恢复默认目录（默认可执行文件同目录下的 `data/`）。
 - 示例/模型网格使用 `images/.thumbs/` 中的缩略图缓存；缩略图可随时删除，会自动重建。
 
 ## 快捷键

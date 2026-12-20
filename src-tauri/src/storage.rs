@@ -76,12 +76,63 @@ pub struct AppState {
     pub override_dir: Option<PathBuf>,
 }
 
+struct StoragePaths {
+    config_path: PathBuf,
+    default_data_dir: PathBuf,
+}
+
+fn dir_is_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".prompt-box-write-probe-{}", std::process::id()));
+    match fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(file) => {
+            drop(file);
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Portable copies keep their config and default data beside the executable.
+/// Installed builds (e.g. MSI in Program Files) cannot write there and fall back to app dirs.
+fn resolve_storage_paths(
+    exe_dir: &Path,
+    app_config_dir: &Path,
+    app_data_dir: &Path,
+) -> StoragePaths {
+    if dir_is_writable(exe_dir) {
+        StoragePaths {
+            config_path: exe_dir.join("config.json"),
+            default_data_dir: exe_dir.join("data"),
+        }
+    } else {
+        log::warn!(
+            "executable directory {} is not writable, falling back to app config/data dirs",
+            display_path(exe_dir)
+        );
+        StoragePaths {
+            config_path: app_config_dir.join("config.json"),
+            default_data_dir: app_data_dir.join("data"),
+        }
+    }
+}
+
 impl AppState {
     pub fn new(app: &AppHandle) -> Result<Self, String> {
+        let exe_path = std::env::current_exe().map_err(|e| format!("无法定位可执行文件: {e}"))?;
+        let exe_dir = exe_path
+            .parent()
+            .ok_or_else(|| "无法定位可执行文件所在目录".to_string())?;
         let app_data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
         let app_config_dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-        let default_data_dir = app_data_dir.join("data");
-        let config_path = app_config_dir.join("config.json");
+        let StoragePaths {
+            config_path,
+            default_data_dir,
+        } = resolve_storage_paths(exe_dir, &app_config_dir, &app_data_dir);
 
         let env_dir = std::env::var(DATA_DIR_ENV)
             .ok()
@@ -106,6 +157,7 @@ impl AppState {
 
         let mut data = load_data(&data_dir).map_err(|error| error.message)?;
         data.first_run = first_run;
+        log::info!("config file {}", display_path(&config_path));
         log::info!(
             "data dir {} (prompts={}, tags={}, examples={}, images={}, workspaces={}, models={}, first_run={})",
             display_path(&data.data_dir),
@@ -960,6 +1012,35 @@ mod tests {
             serde_json::to_string(&reloaded.workspaces[0].negative).unwrap(),
             serde_json::to_string(&negative).unwrap()
         );
+    }
+
+    #[test]
+    fn storage_paths_prefer_executable_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe_dir = dir.path().join("portable");
+        std::fs::create_dir(&exe_dir).expect("create exe dir");
+        let app_config = dir.path().join("app-config");
+        let app_data = dir.path().join("app-data");
+
+        let paths = resolve_storage_paths(&exe_dir, &app_config, &app_data);
+
+        assert_eq!(paths.config_path, exe_dir.join("config.json"));
+        assert_eq!(paths.default_data_dir, exe_dir.join("data"));
+        let probe = exe_dir.join(format!(".prompt-box-write-probe-{}", std::process::id()));
+        assert!(!probe.exists());
+    }
+
+    #[test]
+    fn storage_paths_fall_back_when_executable_directory_is_unwritable() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing_exe_dir = dir.path().join("missing");
+        let app_config = dir.path().join("app-config");
+        let app_data = dir.path().join("app-data");
+
+        let paths = resolve_storage_paths(&missing_exe_dir, &app_config, &app_data);
+
+        assert_eq!(paths.config_path, app_config.join("config.json"));
+        assert_eq!(paths.default_data_dir, app_data.join("data"));
     }
 
     #[test]
