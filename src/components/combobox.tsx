@@ -114,14 +114,16 @@ export function Combobox({
                   key={item.value}
                   value={item.value}
                   onSelect={() => handleSelect(item.value)}
-                  className="flex cursor-pointer flex-col items-start gap-0 rounded px-1.5 py-1 text-xs data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
+                  className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground"
                 >
-                  <span className="w-full truncate">{item.label}</span>
-                  {item.description ? (
-                    <span className="w-full truncate text-[11px] text-muted-foreground">
-                      {item.description}
-                    </span>
-                  ) : null}
+                  <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                    <span className="truncate leading-4">{item.label}</span>
+                    {item.description ? (
+                      <span className="truncate text-[11px] leading-4 text-muted-foreground">
+                        {item.description}
+                      </span>
+                    ) : null}
+                  </span>
                 </CommandItem>
               ))}
             </CommandGroup>
