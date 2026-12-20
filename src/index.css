@@ -12,135 +12,165 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
+  --color-card-foreground: var(--foreground);
   --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
+  --color-popover-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-ring: var(--primary);
+  --color-image-overlay: var(--image-overlay);
+  --color-image-overlay-foreground: var(--image-overlay-foreground);
 
   --color-tag-selected: var(--tag-selected);
   --color-tag-selected-foreground: var(--tag-selected-foreground);
-  --color-tag-selected-accent: var(--tag-selected-accent);
+  --color-tag-selected-accent: var(--primary);
   --color-tag-unselected: var(--tag-unselected);
   --color-tag-unselected-foreground: var(--tag-unselected-foreground);
-  --color-tag-unselected-accent: var(--tag-unselected-accent);
+  --color-tag-unselected-accent: var(--positive);
   --color-tag-new: var(--tag-new);
   --color-tag-new-foreground: var(--tag-new-foreground);
-  --color-tag-new-accent: var(--tag-new-accent);
+  --color-tag-new-accent: var(--primary);
   --color-tag-group: var(--tag-group);
-  --color-tag-group-foreground: var(--tag-group-foreground);
+  --color-tag-group-foreground: var(--muted-foreground);
   --color-tag-disabled: var(--tag-disabled);
-  --color-tag-disabled-foreground: var(--tag-disabled-foreground);
+  --color-tag-disabled-foreground: var(--muted-foreground);
   --color-tag-special: var(--tag-special);
   --color-tag-special-foreground: var(--tag-special-foreground);
-  --color-tag-special-accent: var(--tag-special-accent);
-  --color-tag-eol: var(--tag-eol);
-  --color-tag-eol-foreground: var(--tag-eol-foreground);
+  --color-tag-special-accent: var(--warning);
+  --color-tag-eol: var(--secondary);
+  --color-tag-eol-foreground: var(--muted-foreground);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
+  --shadow-2xs: var(--material-shadow);
+  --shadow-xs: var(--material-shadow);
+  --shadow: var(--material-shadow);
+  --shadow-sm: var(--material-shadow);
+  --shadow-md: var(--material-shadow);
+  --shadow-lg: var(--material-shadow);
+  --shadow-xl: var(--material-shadow);
+  --shadow-2xl: var(--material-shadow);
 }
 
+/* Theme owns colour; material owns surface treatment and geometry. */
 :root {
-  --background: #f6f7f9;
+  --canvas: #f6f7f9;
+  --surface: #ffffff;
+  --floating: #ffffff;
   --foreground: #17181c;
-  --card: #ffffff;
-  --card-foreground: #17181c;
-  --popover: #ffffff;
-  --popover-foreground: #17181c;
+  --muted-foreground: #626977;
   --primary: #4f46e5;
   --primary-foreground: #ffffff;
-  --secondary: #eef0f4;
-  --secondary-foreground: #17181c;
-  --muted: #eef0f4;
-  --muted-foreground: #626977;
-  --accent: #eceef4;
-  --accent-foreground: #17181c;
+  --positive: #047857;
+  --warning: #b45309;
   --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
   --border: #e1e4ea;
   --input: #d7dbe3;
-  --ring: #6366f1;
-  --radius: 0.5rem;
+  --image-overlay: #000000;
+  --image-overlay-foreground: #ffffff;
 
-  --tag-selected: #4f46e5;
-  --tag-selected-foreground: #ffffff;
-  --tag-selected-accent: #4f46e5;
-  --tag-unselected: #059669;
-  --tag-unselected-foreground: #ffffff;
-  --tag-unselected-accent: #059669;
-  --tag-new: #6366f1;
-  --tag-new-foreground: #ffffff;
-  --tag-new-accent: #6366f1;
-  --tag-group: #eef0f4;
-  --tag-group-foreground: #17181c;
-  --tag-disabled: #cbd0d9;
-  --tag-disabled-foreground: #4b5260;
-  --tag-special: #d97706;
-  --tag-special-foreground: #ffffff;
-  --tag-special-accent: #d97706;
-  --tag-eol: #475569;
-  --tag-eol-foreground: #f8fafc;
+  --radius: 0.5rem;
+  --surface-tint: 0%;
+  --surface-opacity: 100%;
+  --floating-opacity: 100%;
+  --material-filter: none;
+  --material-shadow: 0 0 #0000;
+  --overlay-opacity: 24%;
+  --overlay-filter: none;
+
+  --background: color-mix(in oklab, var(--primary) var(--surface-tint), var(--canvas));
+  --card: color-mix(in oklab, var(--primary) var(--surface-tint), var(--surface));
+  --popover: color-mix(in oklab, var(--primary) var(--surface-tint), var(--floating));
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary: color-mix(in oklab, var(--foreground) 5%, var(--card));
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --accent: color-mix(in oklab, var(--primary) 10%, var(--card));
+  --accent-foreground: var(--foreground);
+  --ring: var(--primary);
+
+  --tag-selected: var(--primary);
+  --tag-selected-foreground: var(--primary-foreground);
+  --tag-selected-accent: var(--primary);
+  --tag-unselected: color-mix(in oklab, var(--positive) 12%, var(--card));
+  --tag-unselected-foreground: var(--positive);
+  --tag-unselected-accent: var(--positive);
+  --tag-new: color-mix(in oklab, var(--primary) 12%, var(--card));
+  --tag-new-foreground: var(--primary);
+  --tag-new-accent: var(--primary);
+  --tag-group: var(--secondary);
+  --tag-group-foreground: var(--muted-foreground);
+  --tag-disabled: var(--secondary);
+  --tag-disabled-foreground: var(--muted-foreground);
+  --tag-special: color-mix(in oklab, var(--warning) 12%, var(--card));
+  --tag-special-foreground: var(--warning);
+  --tag-special-accent: var(--warning);
+  --tag-eol: var(--secondary);
+  --tag-eol-foreground: var(--muted-foreground);
 }
 
 .dark {
-  --background: #0e0f12;
+  --canvas: #0e0f12;
+  --surface: #16181d;
+  --floating: #1b1d23;
   --foreground: #e7e9ee;
-  --card: #16181d;
-  --card-foreground: #e7e9ee;
-  --popover: #1b1d23;
-  --popover-foreground: #e7e9ee;
+  --muted-foreground: #99a0ad;
   --primary: #818cf8;
   --primary-foreground: #12141a;
-  --secondary: #21242b;
-  --secondary-foreground: #e7e9ee;
-  --muted: #1d2026;
-  --muted-foreground: #99a0ad;
-  --accent: #242832;
-  --accent-foreground: #e7e9ee;
+  --positive: #34d399;
+  --warning: #fbbf24;
   --destructive: #f87171;
+  --destructive-foreground: #12141a;
   --border: #2a2e37;
   --input: #343945;
-  --ring: #818cf8;
+  --tag-selected: color-mix(in oklab, var(--primary) 27%, var(--card));
+  --tag-selected-foreground: color-mix(in oklab, var(--primary) 45%, var(--foreground));
+  --tag-new: color-mix(in oklab, var(--primary) 16%, var(--card));
+  --tag-new-foreground: color-mix(in oklab, var(--primary) 65%, var(--foreground));
+  --tag-unselected-foreground: color-mix(in oklab, var(--positive) 65%, var(--foreground));
+  --tag-special-foreground: color-mix(in oklab, var(--warning) 65%, var(--foreground));
+}
 
-  /* Tinted surfaces with coloured text: dark mode should not reuse the solid
-     light-mode fills. Accents carry state (selection, special, uncollected). */
-  --tag-selected: color-mix(in oklab, #818cf8 27%, #16181d);
-  --tag-selected-foreground: #c7d2fe;
-  --tag-selected-accent: #818cf8;
-  --tag-unselected: color-mix(in oklab, #34d399 16%, #16181d);
-  --tag-unselected-foreground: #a7f3d0;
-  --tag-unselected-accent: #34d399;
-  --tag-new: color-mix(in oklab, #a78bfa 21%, #16181d);
-  --tag-new-foreground: #ddd6fe;
-  --tag-new-accent: #a78bfa;
-  --tag-group: #22262f;
-  --tag-group-foreground: #b8c0cf;
-  --tag-disabled: #20242b;
-  --tag-disabled-foreground: #6b7280;
-  --tag-special: color-mix(in oklab, #fbbf24 18%, #16181d);
-  --tag-special-foreground: #fcd34d;
-  --tag-special-accent: #fbbf24;
-  --tag-eol: #2b313a;
-  --tag-eol-foreground: #b8c0cf;
+:root[data-theme="graphite"] { --primary: #52525b; }
+:root.dark[data-theme="graphite"] { --primary: #b4b4be; }
+:root[data-theme="ocean"] { --primary: #0369a1; }
+:root.dark[data-theme="ocean"] { --primary: #38bdf8; }
+:root[data-theme="forest"] { --primary: #0f766e; }
+:root.dark[data-theme="forest"] { --primary: #2dd4bf; }
+
+:root[data-material="soft"] {
+  --radius: 0.75rem;
+  --surface-tint: 2%;
+  --material-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+:root[data-material="frosted"] {
+  --radius: 0.75rem;
+  --surface-tint: 4%;
+  --surface-opacity: 86%;
+  --floating-opacity: 94%;
+  --material-filter: blur(12px);
+  --overlay-filter: blur(4px);
+  --material-shadow: 0 8px 24px color-mix(in oklab, var(--foreground) 12%, transparent);
 }
 
 @layer base {
-  * {
-    @apply border-border;
-  }
+  * { @apply border-border; }
 
   html,
   body,
@@ -164,28 +194,40 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+
+  .material-panel {
+    background-color: color-mix(in oklab, var(--card) var(--surface-opacity), transparent);
+    backdrop-filter: var(--material-filter);
+  }
+
+  .material-popover,
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"],
+      [data-slot="popover-content"], [data-slot="select-content"],
+      [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"]).bg-popover,
+  [data-sonner-toast] {
+    background-color: color-mix(in oklab, var(--popover) var(--floating-opacity), transparent);
+    backdrop-filter: var(--material-filter);
+    box-shadow: var(--material-shadow);
+  }
+
+  :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"]) {
+    background-color: color-mix(in oklab, var(--image-overlay) var(--overlay-opacity), transparent);
+    backdrop-filter: var(--overlay-filter);
+  }
 }
 
-*::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
   background: color-mix(in oklab, var(--muted-foreground) 32%, transparent);
   border-radius: 9999px;
 }
-
 *::-webkit-scrollbar-thumb:hover {
   background: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
 }
 
 mark {
-  background: color-mix(in oklab, var(--tag-special) 45%, transparent);
+  background: color-mix(in oklab, var(--warning) 25%, transparent);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;

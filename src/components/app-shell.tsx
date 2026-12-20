@@ -96,7 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
       <TitleBar />
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border bg-card py-2">
+        <aside className="material-panel flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border py-2">
           {NAV_ITEMS.map((item) => (
             <RailButton
               key={item.path}

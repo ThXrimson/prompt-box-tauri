@@ -36,7 +36,7 @@ export function PromptCard({
         glowing
           ? 'bg-tag-special text-tag-special-foreground ring-2 ring-tag-special-accent ring-inset hover:brightness-105'
           : cn(
-              'ring-1 ring-black/5 ring-inset dark:ring-white/10',
+              'ring-1 ring-border ring-inset',
               selected
                 ? 'bg-tag-selected text-tag-selected-foreground hover:brightness-110'
                 : 'bg-tag-unselected text-tag-unselected-foreground hover:brightness-110',

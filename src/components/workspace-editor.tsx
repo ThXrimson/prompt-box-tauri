@@ -782,7 +782,7 @@ export const WorkspaceEditor = forwardRef<
     <div className="shrink-0">
       <div
         ref={boxRef}
-        className="relative flex flex-col rounded-lg border border-border bg-card"
+        className="material-panel relative flex flex-col rounded-lg border border-border"
         style={{ height: `${height}px` }}
       >
         <div
@@ -982,7 +982,7 @@ export const WorkspaceEditor = forwardRef<
                 )}
               </div>
               {suggestionsOpen && suggestions.length > 0 && !sourceMode ? (
-                <div className="absolute right-0 bottom-full left-0 z-30 mb-1 max-h-56 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
+                <div className="material-popover absolute right-0 bottom-full left-0 z-30 mb-1 max-h-56 overflow-y-auto rounded-md border border-border p-1">
                   {suggestions.map((item, index) => (
                     <div
                       key={item}

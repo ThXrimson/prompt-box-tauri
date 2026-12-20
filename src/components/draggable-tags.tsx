@@ -2007,7 +2007,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
                   }
                 }}
                 style={{ left: inspectorPos.left, top: inspectorPos.top }}
-                className="fixed z-50 flex max-h-[70vh] w-72 flex-col gap-1.5 overflow-y-auto rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-lg ring-1 ring-foreground/5"
+                className="material-popover fixed z-50 flex max-h-[70vh] w-72 flex-col gap-1.5 overflow-y-auto rounded-lg border border-border p-2 text-popover-foreground ring-1 ring-foreground/5"
               >
                 {renderInspector()}
               </div>,

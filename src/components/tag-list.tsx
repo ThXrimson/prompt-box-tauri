@@ -135,7 +135,7 @@ export const TagList = forwardRef<
   }
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-1">
+    <div className="material-panel h-full min-h-0 overflow-y-auto rounded-lg border border-border p-1">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={tagIds} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-1">

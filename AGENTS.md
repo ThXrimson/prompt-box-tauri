@@ -7,7 +7,8 @@ Rust/Tauri 2 后端 + React 19 前端。旧版仅作行为参照，**不要修�
 
 ```bash
 npm run tauri dev                          # 开发（Vite 1420 + 窗口）
-npm run build                              # tsc -b && vite build（提交前必过）
+npm run build                              # tauri build（前端 + Rust + MSI）
+npm run build:frontend                     # tsc -b && vite build（前端改动验证）
 npm test                                   # Vitest
 cargo test --manifest-path src-tauri/Cargo.toml
 npx oxlint                                 # 目标：0 error

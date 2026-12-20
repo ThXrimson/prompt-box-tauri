@@ -14,7 +14,8 @@ npm run tauri dev
 ## 构建
 
 ```bash
-npm run build:release
+npm run build            # Tauri 构建：前端 + Rust + MSI
+npm run build:release    # Tauri 构建后额外生成便携版 zip
 ```
 
 产物：
@@ -23,7 +24,8 @@ npm run build:release
 - 便携版：`src-tauri/target/release/bundle/portable/Prompt Box_<version>_x64_portable.zip`
   （内含 `prompt-box.exe`，解压到任意目录即可使用；每个副本目录独立保存配置与数据）
 
-`npm run tauri build` 只生成 MSI；`npm run package:portable` 可在已有 release exe 时单独重打便携包。
+`npm run build:frontend` 仅执行 TypeScript 检查与 Vite 构建，也是 Tauri 的构建前置命令。
+`npm run package:portable` 可在已有 release exe 时单独重打便携包。
 
 ## 测试
 
@@ -43,6 +45,15 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - 环境变量 `PROMPT_BOX_DATA_DIR` 优先级最高，会覆盖界面中的选择。
 - 设置面板可随时切换目录或恢复默认目录（默认可执行文件同目录下的 `data/`）。
 - 示例/模型网格使用 `images/.thumbs/` 中的缩略图缓存；缩略图可随时删除，会自动重建。
+
+## 外观
+
+在「设置 → 外观」中独立选择配色和材质，选择立即生效并自动保存：
+
+- **主题**：石墨、靛蓝、海蓝、青绿，每套均支持浅色和深色。
+- **材质**：平面（实色、紧凑圆角）、柔和（微染色、圆润边缘、轻量弹层阴影）、毛玻璃（半透明面板与弹层、局部模糊）。
+- 侧栏的明暗切换保留当前主题和材质；「恢复默认外观」回到深色 / 靛蓝 / 平面。
+- 毛玻璃只作用于应用内部，不启用系统级透明窗口。
 
 ## 快捷键
 

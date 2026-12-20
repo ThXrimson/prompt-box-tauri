@@ -398,7 +398,7 @@ export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSou
           </div>
 
           {searchOpen ? (
-            <div className="absolute top-2 right-2 z-10 flex w-72 flex-col gap-1 rounded-md border border-border bg-card/95 p-1.5 font-sans backdrop-blur">
+            <div className="material-popover absolute top-2 right-2 z-10 flex w-72 flex-col gap-1 rounded-md border border-border p-1.5 font-sans">
               <div className="flex items-center gap-1">
                 <Input
                   ref={searchInputRef}

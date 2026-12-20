@@ -182,7 +182,7 @@ export function ExampleList() {
         <span className="ml-auto text-[11px] text-muted-foreground">{info}</span>
       </Navigator>
 
-      <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-card p-2">
+      <div className="material-panel flex min-h-0 flex-1 flex-col rounded-lg border border-border p-2">
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           {sorted.length === 0 ? (
             <EmptyState
@@ -234,8 +234,8 @@ export function ExampleList() {
                           <ImageOff className="size-9 opacity-35" />
                         </div>
                       )}
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 transition-opacity group-hover:opacity-100">
-                        <Maximize2 className="size-5 text-white" />
+                      <div className="absolute inset-0 flex items-center justify-center bg-image-overlay/25 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Maximize2 className="size-5 text-image-overlay-foreground" />
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-1 px-2 py-1.5">

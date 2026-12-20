@@ -1,6 +1,7 @@
 import { FolderOpen, RotateCcw, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { AppearanceSettings } from '@/components/appearance-settings'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,12 +27,13 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>设置</DialogTitle>
-          <DialogDescription>应用直接读写所选目录，不会复制数据</DialogDescription>
+          <DialogDescription>管理外观与数据目录；应用直接读写所选目录，不会复制数据</DialogDescription>
         </DialogHeader>
-        <div className="space-y-2">
+        <AppearanceSettings />
+        <div className="space-y-2 border-t border-border pt-3">
           <div className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             数据目录
           </div>

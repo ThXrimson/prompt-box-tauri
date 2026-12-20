@@ -26,7 +26,7 @@ function WindowButton({
       onClick={onClick}
       className={cn(
         'flex h-9 w-11 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-        danger && 'hover:bg-destructive hover:text-white',
+        danger && 'hover:bg-destructive hover:text-destructive-foreground',
       )}
     >
       <Icon className="size-3.5" />
@@ -71,7 +71,7 @@ export function TitleBar() {
   }
 
   return (
-    <div className="flex h-9 shrink-0 items-stretch justify-between border-b border-border bg-card select-none">
+    <div className="material-panel flex h-9 shrink-0 items-stretch justify-between border-b border-border select-none">
       <div
         data-tauri-drag-region="deep"
         className="flex min-w-0 flex-1 items-center gap-2 pl-2.5"

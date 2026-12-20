@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tauri build",
+    "build:frontend": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",
-    "build:release": "tauri build --bundles msi && node scripts/package-portable.mjs",
+    "build:release": "npm run build && node scripts/package-portable.mjs",
     "package:portable": "node scripts/package-portable.mjs",
     "test": "vitest run",
     "migrate:models": "node scripts/migrate-model-prompts.mjs"
@@ -31,7 +32,6 @@
     "dayjs": "^1.11.23",
     "decimal.js": "^10.6.0",
     "lucide-react": "^1.77.0",
-    "next-themes": "^0.4.6",
     "pinyin-pro": "^3.29.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

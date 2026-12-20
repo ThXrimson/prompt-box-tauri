@@ -221,7 +221,7 @@ export function PromptCollection() {
       </Navigator>
 
       <div className="flex min-h-0 flex-1 gap-2">
-        <div className="flex w-70 shrink-0 flex-col rounded-lg border border-border bg-card">
+        <div className="material-panel flex w-70 shrink-0 flex-col rounded-lg border border-border">
           <div className="border-b border-border p-2">
             {creating ? (
               <div className="flex items-center gap-1">
@@ -311,7 +311,7 @@ export function PromptCollection() {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 rounded-lg border border-border bg-card p-3">
+        <div className="material-panel min-h-0 flex-1 rounded-lg border border-border p-3">
           {selectedId ? (
             <PromptDetail promptId={selectedId} />
           ) : (

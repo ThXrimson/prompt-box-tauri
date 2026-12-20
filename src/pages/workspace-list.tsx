@@ -142,7 +142,7 @@ export function WorkspaceList() {
               <article
                 key={workspace.id}
                 onClick={() => navigate(`/workspace/${workspace.id}`)}
-                className="group flex cursor-pointer flex-col gap-2 rounded-lg border border-border bg-card p-3 transition-colors hover:border-ring/50 hover:bg-accent/40"
+                className="material-panel group flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-3 transition-colors hover:border-ring/50 hover:bg-accent/40"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">

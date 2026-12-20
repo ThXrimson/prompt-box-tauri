@@ -319,7 +319,7 @@ export const TagCollection = forwardRef<
 
   return (
     <div
-      className="flex h-full min-h-0 rounded-lg border border-border bg-card p-2"
+      className="material-panel flex h-full min-h-0 rounded-lg border border-border p-2"
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           closeDetail()
