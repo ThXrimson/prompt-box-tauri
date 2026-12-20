@@ -1,6 +1,7 @@
 node_modules/
 dist/
 data/
+test-data/
 target/
 src-tauri/target/
 src-tauri/gen/
