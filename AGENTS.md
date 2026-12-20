@@ -148,9 +148,11 @@ npm run build:release                      # MSI + portable zip（src-tauri/targ
 - **源码撤销**：源码面板有独立历史；输入按 500ms 停顿合并成一条，粘贴/格式化各记一条，Ctrl+Z/Y 与
   工具栏按钮在源码模式下操作源码历史，画布模式下操作标签历史。`PromptSourceEditor` 不得拦截 Ctrl+Z/Y
   的冒泡，否则工作区快捷键收不到。
-- **拖拽**：必须用 `@dnd-kit`（Tauri/WebView2 会拦截原生 HTML5 DnD）。`DragOverlay` 设 `pointerEvents: 'none'`、
-  `dropAnimation={null}`；落点用 `document.elementFromPoint` 解析。组头/组尾用于整体排序，拖到子标签或空组占位
-  才是移入组。
+- **拖拽**：必须用 `@dnd-kit`（Tauri/WebView2 会拦截原生 HTML5 DnD）。抓起浮层通过 portal 固定定位、
+  `pointerEvents: 'none'`，按鼠标位置减去按下时的抓取偏移移动，不依赖重排中的原标签位置。
+  `document.elementFromPoint` 判断画布范围，落点使用未变换的布局坐标，不能读取邻项动画中的位置。
+  组头/组尾用于整体排序，拖到子标签或空组占位才是移入组。实时让位预览不写历史，松手一次提交；
+  不显示旧插入条，长按和拖动结束不触发单击或新增选中。
 - **检查器**：通过 `createPortal` 渲染，根节点 `data-prompt-inspector`；编辑器根 `onClick` 和 document
   `pointerdown` 都要忽略检查器内部点击。只有焦点在 `input` / `textarea` 时才屏蔽画布快捷键。
 - **高度**：拖拽 handle 在编辑框内部顶部；用 Pointer Capture，按「底部 − 指针位置」计算，最大高度取

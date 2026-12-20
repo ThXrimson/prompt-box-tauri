@@ -1,13 +1,11 @@
 import {
   DndContext,
-  DragOverlay,
   PointerSensor,
   useDraggable,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
 import type {
-  DragEndEvent,
   DragMoveEvent,
   DragStartEvent,
   DraggableAttributes,
@@ -29,7 +27,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 
@@ -60,6 +58,8 @@ import type {
   PromptTag,
   SubTagPromptTag,
 } from '@/lib/prompt-tag'
+import { movePromptTags } from '@/lib/prompt-tag-drag'
+import type { PromptTagDropTarget } from '@/lib/prompt-tag-drag'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
 
@@ -76,7 +76,7 @@ export interface DraggableTagsHandle {
 
 export interface DraggableTagsProps {
   editor: PromptTag[]
-  onChange: (next: PromptTag[]) => void
+  onChange: (next: PromptTag[]) => void | Promise<void>
   searchText: string
   onSelectPrompt: (promptId: string) => void
   onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void
@@ -84,10 +84,7 @@ export interface DraggableTagsProps {
   active?: boolean
 }
 
-type DropTarget =
-  | { type: 'tag'; id: string; after: boolean; groupId: string | null }
-  | { type: 'group'; id: string; after: boolean }
-  | { type: 'group-body'; id: string }
+type DropTarget = Exclude<PromptTagDropTarget, { type: 'canvas' }>
 
 function sameDropTarget(a: DropTarget | null, b: DropTarget | null): boolean {
   if (a === b) {
@@ -116,13 +113,6 @@ function walkTags(editor: PromptTag[]): Array<{ tag: PromptTag; parent: GroupPro
     }
   }
   return out
-}
-
-function collectByIds(editor: PromptTag[], ids: string[]): PromptTag[] {
-  const wanted = new Set(ids)
-  return walkTags(editor)
-    .filter((entry) => wanted.has(entry.tag.id))
-    .map((entry) => entry.tag)
 }
 
 function findTag(editor: PromptTag[], id: string): PromptTag | null {
@@ -235,29 +225,6 @@ function removeTagsByIds(editor: PromptTag[], ids: Set<string>): PromptTag[] {
   return out
 }
 
-interface TagContainer {
-  list: PromptTag[]
-  index: number
-  parent: GroupPromptTag | null
-}
-
-function findContainer(editor: PromptTag[], id: string): TagContainer | null {
-  for (let index = 0; index < editor.length; index += 1) {
-    const tag = editor[index]
-    if (tag.id === id) {
-      return { list: editor, index, parent: null }
-    }
-    if (isGroupPromptTag(tag)) {
-      for (let subIndex = 0; subIndex < tag.subTags.length; subIndex += 1) {
-        if (tag.subTags[subIndex].id === id) {
-          return { list: tag.subTags, index: subIndex, parent: tag }
-        }
-      }
-    }
-  }
-  return null
-}
-
 function formatWeight(value: number): string {
   return String(Math.round(value * 100) / 100)
 }
@@ -303,77 +270,6 @@ function makeGroup(subTags: SubTagPromptTag[]): GroupPromptTag {
     collapsed: false,
     subTags,
   }
-}
-
-function moveRelativeIn(
-  editor: PromptTag[],
-  ids: string[],
-  targetId: string,
-  after: boolean,
-): PromptTag[] | null {
-  if (ids.length === 0 || ids.includes(targetId)) {
-    return null
-  }
-  const moving = walkTags(editor)
-    .filter((entry) => ids.includes(entry.tag.id))
-    .map((entry) => entry.tag)
-  if (moving.length === 0) {
-    return null
-  }
-  const targetParent = parentOf(editor, targetId)
-  if (targetParent && moving.some((tag) => isGroupPromptTag(tag))) {
-    return null
-  }
-  for (const tag of moving) {
-    if (isGroupPromptTag(tag) && tag.subTags.some((sub) => sub.id === targetId)) {
-      return null
-    }
-  }
-  const draft = removeTagsByIds(editor, new Set(ids))
-  const target = findContainer(draft, targetId)
-  if (!target) {
-    return null
-  }
-  if (target.parent && moving.some((tag) => isGroupPromptTag(tag))) {
-    return null
-  }
-  target.list.splice(target.index + (after ? 1 : 0), 0, ...moving)
-  return draft
-}
-
-function appendToGroup(
-  editor: PromptTag[],
-  ids: string[],
-  groupId: string,
-): PromptTag[] | null {
-  if (ids.length === 0 || ids.includes(groupId)) {
-    return null
-  }
-  const moving = collectByIds(editor, ids)
-  if (
-    moving.length === 0 ||
-    moving.some((tag) => !isMonoPromptTag(tag) && !isLoraPromptTag(tag))
-  ) {
-    return null
-  }
-  const draft = removeTagsByIds(editor, new Set(ids))
-  const group = draft.find((tag) => tag.id === groupId)
-  if (!group || !isGroupPromptTag(group)) {
-    return null
-  }
-  group.subTags.push(...(moving as SubTagPromptTag[]))
-  group.collapsed = false
-  return draft
-}
-
-function appendTopLevel(editor: PromptTag[], ids: string[]): PromptTag[] | null {
-  const moving = collectByIds(editor, ids)
-  if (moving.length === 0) {
-    return null
-  }
-  const draft = removeTagsByIds(editor, new Set(ids))
-  draft.push(...moving)
-  return draft
 }
 
 function highlight(text: string, query: string): ReactNode {
@@ -454,11 +350,124 @@ function DraggableItem({
   dragId: string
   children: (props: DragHandleProps) => ReactNode
 }) {
+  const nodeRef = useRef<HTMLElement | null>(null)
+  const positionRef = useRef<{ x: number; y: number } | null>(null)
+  const motionRef = useRef<Animation | null>(null)
   const { setNodeRef, attributes, listeners } = useDraggable({
     id,
     data: { dragId },
   })
-  return <>{children({ setNodeRef, attributes, listeners })}</>
+  const setRef = useCallback((node: HTMLElement | null) => {
+    nodeRef.current = node
+    setNodeRef(node)
+  }, [setNodeRef])
+
+  useLayoutEffect(() => {
+    const node = nodeRef.current
+    if (!node) return
+    const next = { x: node.offsetLeft, y: node.offsetTop }
+    const previous = positionRef.current
+    positionRef.current = next
+    if (!previous || (previous.x === next.x && previous.y === next.y)) return
+    const transform = new DOMMatrixReadOnly(getComputedStyle(node).transform)
+    const x = previous.x - next.x + transform.m41
+    const y = previous.y - next.y + transform.m42
+    motionRef.current?.cancel()
+    if (node.hasAttribute('data-drag-ghost') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    motionRef.current = node.animate([
+      { transform: `translate(${x}px, ${y}px)` },
+      { transform: 'translate(0, 0)' },
+    ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+  })
+  useEffect(() => () => { motionRef.current?.cancel() }, [])
+  // oxlint-disable-next-line react/refs -- Pass the ref callback; render never reads nodeRef.current.
+  return <>{children({ setNodeRef: setRef, attributes, listeners })}</>
+}
+
+interface DragVisual {
+  node: HTMLElement
+  id: string
+  width: number
+  height: number
+  offsetX: number
+  offsetY: number
+}
+
+interface DragPointer {
+  x: number
+  y: number
+}
+
+function FloatingChip({ visual, pointerRef, floatingRef, rootRef, settling, count, onFinish }: {
+  visual: DragVisual
+  pointerRef: RefObject<DragPointer>
+  floatingRef: RefObject<HTMLDivElement | null>
+  rootRef: RefObject<HTMLDivElement | null>
+  settling: SettlingDrag | null
+  count: number
+  onFinish: () => void
+}) {
+  useLayoutEffect(() => {
+    const node = floatingRef.current
+    if (!node || settling) return
+    const point = pointerRef.current
+    node.style.transform = `translate3d(${point.x - visual.offsetX}px, ${point.y - visual.offsetY}px, 0)`
+  }, [visual, pointerRef, floatingRef, settling])
+  useLayoutEffect(() => {
+    if (!settling) return
+    const node = floatingRef.current
+    const destination = rootRef.current?.querySelector<HTMLElement>(`[data-drag-node="${visual.id}"]`)
+    if (!node || !destination) {
+      onFinish()
+      return
+    }
+    const rect = destination.getBoundingClientRect()
+    const transform = new DOMMatrixReadOnly(getComputedStyle(destination).transform)
+    const x = rect.left - transform.m41
+    const y = rect.top - transform.m42
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const animation = node.animate([
+      { transform: `translate3d(${settling.from.left}px, ${settling.from.top}px, 0)` },
+      { transform: `translate3d(${x}px, ${y}px, 0)` },
+    ], { duration: reduced ? 0 : 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'forwards' })
+    animation.finished.then(onFinish, () => {})
+    return () => animation.cancel()
+  }, [visual, floatingRef, rootRef, settling, onFinish])
+  return createPortal(
+    <div ref={floatingRef} data-prompt-tag-overlay data-prompt-tag-settling={settling ? '' : undefined}
+      aria-hidden className="pointer-events-none fixed top-0 left-0 z-50"
+      style={{ width: visual.width, height: visual.height }}>
+      <DragChipPreview visual={visual} />
+      {count > 1 ? <span className="absolute -top-2 -right-2 rounded-full bg-primary px-1 text-[10px] text-primary-foreground">{count}</span> : null}
+    </div>, document.body,
+  )
+}
+
+function DragChipPreview({ visual }: { visual: DragVisual }) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const clone = visual.node.cloneNode(true) as HTMLElement
+    clone.removeAttribute('id')
+    clone.removeAttribute('title')
+    clone.removeAttribute('data-drag-ghost')
+    clone.removeAttribute('data-drag-pressed')
+    clone.style.transform = 'none'
+    clone.style.transition = 'none'
+    clone.querySelectorAll('[id], [data-drag-pressed], [data-drag-ghost]').forEach((node) => {
+      node.removeAttribute('id')
+      node.removeAttribute('data-drag-pressed')
+      node.removeAttribute('data-drag-ghost')
+    })
+    clone.style.width = `${visual.width}px`
+    clone.style.height = `${visual.height}px`
+    ref.current?.replaceChildren(clone)
+  }, [visual])
+  return <div ref={ref} aria-hidden className="prompt-tag-lift" />
+}
+
+interface SettlingDrag {
+  from: DOMRect
+  ids: string[]
 }
 
 function MiniButton({
@@ -508,8 +517,10 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
     const [selectedIds, setSelectedIds] = useState<string[]>([])
     const [inlineEdit, setInlineEdit] = useState<{ id: string; value: string } | null>(null)
     const [draggingIds, setDraggingIds] = useState<string[]>([])
-    const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
-    const [canvasDropping, setCanvasDropping] = useState(false)
+    const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
+    const [settlingDrag, setSettlingDrag] = useState<SettlingDrag | null>(null)
+    const [previewEditor, setPreviewEditor] = useState<PromptTag[] | null>(null)
+    const [savingDrop, setSavingDrop] = useState(false)
     const [translatingId, setTranslatingId] = useState<string | null>(null)
     const [inspectorPos, setInspectorPos] = useState<{ left: number; top: number } | null>(null)
     const rootRef = useRef<HTMLDivElement | null>(null)
@@ -518,6 +529,14 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
     const dropTargetRef = useRef<DropTarget | null>(null)
     const canvasDropRef = useRef(false)
     const lastDragEndRef = useRef(0)
+    const dragVisualRef = useRef<DragVisual | null>(null)
+    const previewRef = useRef<PromptTag[] | null>(null)
+    const pressedRef = useRef<HTMLElement | null>(null)
+    const pressStartRef = useRef(0)
+    const pressTimerRef = useRef<number | undefined>(undefined)
+    const pointerRef = useRef<DragPointer>({ x: 0, y: 0 })
+    const pressOffsetRef = useRef({ x: 0, y: 0 })
+    const floatingRef = useRef<HTMLDivElement | null>(null)
     const inlineEditRef = useRef<{ id: string; value: string } | null>(null)
     const history = useEditorHistory(editor)
     const sensors = useSensors(
@@ -533,7 +552,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
     const apply = useCallback(
       (next: PromptTag[]) => {
         history.commit()
-        onChange(next)
+        return onChange(next)
       },
       [history, onChange],
     )
@@ -936,170 +955,175 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
 
     const isDragClick = () => performance.now() - lastDragEndRef.current < 250
 
+    const clearPressed = useCallback(() => {
+      window.clearTimeout(pressTimerRef.current)
+      pressTimerRef.current = undefined
+      pressedRef.current?.removeAttribute('data-drag-pressed')
+      pressedRef.current = null
+    }, [])
+    useEffect(() => {
+      const release = (event: PointerEvent) => {
+        const visual = dragVisualRef.current
+        const node = floatingRef.current
+        if (visual && node && event.type === 'pointerup') {
+          pointerRef.current = { x: event.clientX, y: event.clientY }
+          node.style.transform = `translate3d(${event.clientX - visual.offsetX}px, ${event.clientY - visual.offsetY}px, 0)`
+        }
+        if (pressedRef.current && performance.now() - pressStartRef.current >= 180) {
+          lastDragEndRef.current = performance.now()
+        }
+        clearPressed()
+      }
+      const move = (event: PointerEvent) => {
+        pointerRef.current = { x: event.clientX, y: event.clientY }
+        const visual = dragVisualRef.current
+        const node = floatingRef.current
+        if (visual && node) {
+          node.style.transform = `translate3d(${event.clientX - visual.offsetX}px, ${event.clientY - visual.offsetY}px, 0)`
+        }
+      }
+      document.addEventListener('pointermove', move, true)
+      document.addEventListener('pointerup', release, true)
+      document.addEventListener('pointercancel', release, true)
+      return () => {
+        clearPressed()
+        document.removeEventListener('pointermove', move, true)
+        document.removeEventListener('pointerup', release, true)
+        document.removeEventListener('pointercancel', release, true)
+        document.body.style.userSelect = ''
+      }
+    }, [clearPressed])
+
     const finishDrag = () => {
       dragIdsRef.current = []
       dropTargetRef.current = null
       canvasDropRef.current = false
+      previewRef.current = null
+      dragVisualRef.current = null
       setDraggingIds([])
-      setDropTarget(null)
-      setCanvasDropping(false)
+      clearPressed()
       document.body.style.userSelect = ''
     }
 
-    const dropOnTarget = (target: DropTarget) => {
-      const ids = dragIdsRef.current
-      if (ids.length === 0) {
-        finishDrag()
-        return
-      }
-      if (target.type !== 'tag' && ids.includes(target.id)) {
-        finishDrag()
-        return
-      }
-      const next =
-        target.type === 'group-body'
-          ? appendToGroup(editor, ids, target.id)
-          : moveRelativeIn(editor, ids, target.id, target.after)
-      if (!next) {
-        toast.warning(
-          target.type === 'group-body' ? '组内只允许普通标签或 LoRA' : '该移动不受支持',
-        )
-        finishDrag()
-        return
-      }
-      apply(next)
-      setSelectedIds(ids)
-      finishDrag()
-    }
-
-    const dropOnCanvas = () => {
-      const ids = dragIdsRef.current
-      if (ids.length === 0) {
-        finishDrag()
-        return
-      }
-      const next = appendTopLevel(editor, ids)
-      if (!next) {
-        finishDrag()
-        return
-      }
-      apply(next)
-      setSelectedIds(ids)
-      finishDrag()
-    }
-
-    const resolveDropTarget = useCallback((x: number, y: number) => {
+    const resolveDropTarget = (x: number, y: number) => {
       const root = rootRef.current
       const element = document.elementFromPoint(x, y) as HTMLElement | null
       let target: DropTarget | null = null
-      const wasCanvas = canvasDropRef.current
-      canvasDropRef.current = false
-      const afterHalf = (el: HTMLElement) => {
-        const rect = el.getBoundingClientRect()
-        return x > rect.left + rect.width / 2
-      }
+      let canvas = false
       if (root && element && root.contains(element)) {
-        const tail = element.closest<HTMLElement>('[data-group-tail]')
-        const head = element.closest<HTMLElement>('[data-group-head]')
-        const chip = element.closest<HTMLElement>('[data-tag-id]')
-        const empty = element.closest<HTMLElement>('[data-group-empty]')
-        if (tail) {
-          const id = tail.dataset.groupTail ?? ''
-          if (!dragIdsRef.current.includes(id)) {
-            target = { type: 'group', id, after: true }
+        const rect = root.getBoundingClientRect()
+        const localX = x - rect.left
+        const localY = y - rect.top
+        const nodes = root.querySelectorAll<HTMLElement>('[data-drag-node], [data-group-empty]')
+        let nearest: HTMLElement | null = null
+        let distance = Infinity
+        for (const node of nodes) {
+          const left = node.offsetLeft
+          const top = node.offsetTop
+          const right = left + node.offsetWidth
+          const bottom = top + node.offsetHeight
+          // Hit testing uses final layout boxes, never the animated transforms.
+          if (node.hasAttribute('data-drag-ghost')) {
+            if (localX >= left - 2 && localX <= right + 2 && localY >= top - 2 && localY <= bottom + 2) return
+            continue
           }
-        } else if (head) {
-          const id = head.dataset.groupHead ?? ''
-          if (!dragIdsRef.current.includes(id)) {
-            target = { type: 'group', id, after: false }
+          if (localY < top - 2 || localY > bottom + 2) continue
+          const gap = Math.max(left - localX, localX - right, 0)
+          if (gap < distance) {
+            nearest = node
+            distance = gap
           }
-        } else if (chip) {
-          const id = chip.dataset.tagId ?? ''
-          const groupId = chip.dataset.groupParent
-          if (
-            !dragIdsRef.current.includes(id) &&
-            !(groupId && dragIdsRef.current.includes(groupId))
-          ) {
-            target = {
-              type: 'tag',
-              id,
-              after: afterHalf(chip),
-              groupId: chip.dataset.groupParent ?? null,
-            }
-          }
-        } else if (empty) {
-          const id = empty.dataset.groupEmpty ?? ''
-          if (!dragIdsRef.current.includes(id)) {
-            target = { type: 'group-body', id }
+        }
+        if (nearest) {
+          const after = localX > nearest.offsetLeft + nearest.offsetWidth / 2
+          if (nearest.dataset.groupTail || nearest.dataset.groupHead) {
+            target = { type: 'group', id: nearest.dataset.groupTail ?? nearest.dataset.groupHead!, after: Boolean(nearest.dataset.groupTail) }
+          } else if (nearest.dataset.groupEmpty) {
+            target = { type: 'group-body', id: nearest.dataset.groupEmpty }
+          } else {
+            target = { type: 'tag', id: nearest.dataset.tagId!, after, groupId: nearest.dataset.groupParent ?? null }
           }
         } else {
-          canvasDropRef.current = true
+          // Only empty space below the tags means append; gaps between rows retain the slot.
+          const bottom = Math.max(0, ...Array.from(nodes, (node) => node.offsetTop + node.offsetHeight))
+          if (localY <= bottom) return
+          canvas = true
         }
       }
-      const previous = dropTargetRef.current
-      if (!sameDropTarget(previous, target)) {
-        dropTargetRef.current = target
-        setDropTarget(target)
-      }
-      if (wasCanvas !== canvasDropRef.current) {
-        setCanvasDropping(canvasDropRef.current)
-      }
-    }, [])
+      if (sameDropTarget(dropTargetRef.current, target) && canvasDropRef.current === canvas) return
+      dropTargetRef.current = target
+      canvasDropRef.current = canvas
+      const next = target || canvas
+        ? movePromptTags(editor, dragIdsRef.current, target ?? { type: 'canvas' })
+        : null
+      previewRef.current = next
+      setPreviewEditor(next)
+    }
 
     const handleDndStart = (event: DragStartEvent) => {
+      clearPressed()
+      setSettlingDrag(null)
       const dragId =
         (event.active.data.current as { dragId?: string } | undefined)?.dragId ??
         String(event.active.id)
-      const ids =
-        selectedIds.includes(dragId) && selectedIds.length > 1
-          ? topMostIds(editor, selectedIds)
-          : [dragId]
-      if (!selectedIds.includes(dragId)) {
-        setSelectedIds([dragId])
+      const ids = selectedIds.includes(dragId) && selectedIds.length > 1
+        ? topMostIds(editor, selectedIds)
+        : [dragId]
+      const node = rootRef.current?.querySelector<HTMLElement>(`[data-drag-node="${event.active.id}"]`)
+      if (node) {
+        const visual = {
+          node: node.cloneNode(true) as HTMLElement, id: String(event.active.id),
+          width: node.offsetWidth, height: node.offsetHeight,
+          offsetX: pressOffsetRef.current.x, offsetY: pressOffsetRef.current.y,
+        }
+        dragVisualRef.current = visual
+        setDragVisual(visual)
       }
       dragIdsRef.current = ids
       dropTargetRef.current = null
       canvasDropRef.current = false
+      previewRef.current = null
       setDraggingIds(ids)
-      setDropTarget(null)
+      setPreviewEditor(null)
       document.body.style.userSelect = 'none'
     }
 
-    const dragPoint = (event: DragMoveEvent | DragEndEvent) => {
-      const activator = event.activatorEvent as PointerEvent | undefined
-      if (!activator || typeof activator.clientX !== 'number') {
-        return null
-      }
-      return {
-        x: activator.clientX + event.delta.x,
-        y: activator.clientY + event.delta.y,
-      }
+    const handleDndMove = (_event: DragMoveEvent) => {
+      const point = pointerRef.current
+      resolveDropTarget(point.x, point.y)
     }
 
-    const handleDndMove = (event: DragMoveEvent) => {
-      const point = dragPoint(event)
-      if (point) {
-        resolveDropTarget(point.x, point.y)
+    const completeDrag = (cancelled: boolean) => {
+      const visual = dragVisualRef.current
+      const from = floatingRef.current?.getBoundingClientRect()
+      const next = cancelled ? null : previewRef.current
+      const ids = dragIdsRef.current
+      if (!cancelled && (dropTargetRef.current || canvasDropRef.current) && !next) {
+        toast.warning(dropTargetRef.current?.type === 'group-body' ? '组内只允许普通标签或 LoRA' : '该移动不受支持')
       }
-    }
-
-    const handleDndEnd = (event: DragEndEvent) => {
-      const point = dragPoint(event)
-      if (point) {
-        resolveDropTarget(point.x, point.y)
+      // Keep the projected order while the workspace waits for its IPC update.
+      // Clearing it here would animate to the old slot, then jump when saving finishes.
+      setPreviewEditor(next !== editor ? next : null)
+      if (next && next !== editor) {
+        setSavingDrop(true)
+        Promise.resolve(apply(next)).then(() => {
+          setPreviewEditor(null)
+          setSavingDrop(false)
+        }, (error: unknown) => {
+          setPreviewEditor(null)
+          setSavingDrop(false)
+          toast.error(error instanceof Error ? error.message : '保存拖动排序失败')
+        })
       }
       lastDragEndRef.current = performance.now()
-      const target = dropTargetRef.current
-      const canvas = canvasDropRef.current
-      document.body.style.userSelect = ''
-      if (target) {
-        dropOnTarget(target)
-      } else if (canvas) {
-        dropOnCanvas()
-      } else {
-        finishDrag()
-      }
+      finishDrag()
+      if (visual && from) setSettlingDrag({ from, ids })
+      else setDragVisual(null)
     }
+    const finishSettling = useCallback(() => {
+      setSettlingDrag(null)
+      setDragVisual(null)
+    }, [])
 
     const handleKeyDown = (event: React.KeyboardEvent) => {
       const target = event.target as HTMLElement
@@ -1248,6 +1272,9 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
       return () => document.removeEventListener('pointerdown', handler, true)
     }, [active, selectedIds.length])
 
+    const ghostIds = settlingDrag?.ids ?? draggingIds
+    const isDragGhost = (id: string, parentId?: string) =>
+      ghostIds.includes(id) || Boolean(parentId && ghostIds.includes(parentId))
     const renderChip = (tag: PromptTag, parent: GroupPromptTag | null) => {
       const disabled = tag.disabled || Boolean(parent?.disabled)
       const collected = isCollected(tag)
@@ -1273,10 +1300,6 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
         false,
         false,
       ).replace(/\n/g, 'EOL')}`
-      const droppingBefore =
-        dropTarget?.type === 'tag' && dropTarget.id === tag.id && !dropTarget.after
-      const droppingAfter =
-        dropTarget?.type === 'tag' && dropTarget.id === tag.id && dropTarget.after
       return (
         <DraggableItem key={tag.id} id={tag.id} dragId={tag.id}>
           {({ setNodeRef, attributes, listeners }) => (
@@ -1285,6 +1308,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
               {...attributes}
               {...listeners}
               data-tag-id={tag.id}
+              data-drag-node={tag.id}
+              data-drag-ghost={isDragGhost(tag.id, parent?.id) ? '' : undefined}
               data-group-parent={parent?.id}
               title={tip}
               onClick={(event) => {
@@ -1307,16 +1332,12 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([tag.id])
           }}
           className={cn(
-            'relative inline-flex max-w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors select-none outline-none active:cursor-grabbing',
+            'prompt-tag-chip relative inline-flex max-w-full cursor-grab items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors select-none outline-none active:cursor-grabbing',
             chipClass(tag, disabled, collected),
             selected && 'ring-2 ring-ring',
-            draggingIds.includes(tag.id) && 'opacity-50',
 
           )}
         >
-          {droppingBefore ? (
-            <span className="pointer-events-none absolute inset-y-0 -left-1 z-10 w-0.5 rounded-full bg-primary" />
-          ) : null}
           {parent ? (
             <span
               className={cn(
@@ -1358,9 +1379,6 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             <span className="rounded bg-foreground/10 px-1 text-[10px]">x{weight}</span>
           ) : null}
           {bracketClose ? <span className="opacity-60">{bracketClose}</span> : null}
-          {droppingAfter ? (
-            <span className="pointer-events-none absolute inset-y-0 -right-1 z-10 w-0.5 rounded-full bg-primary" />
-          ) : null}
             </div>
           )}
         </DraggableItem>
@@ -1369,8 +1387,6 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
 
     const renderGroupHead = (group: GroupPromptTag) => {
       const selected = selectedIds.includes(group.id)
-      const dropping =
-        dropTarget?.type === 'group' && dropTarget.id === group.id && !dropTarget.after
       return (
         <DraggableItem key={`${group.id}:head`} id={`${group.id}:head`} dragId={group.id}>
           {({ setNodeRef, attributes, listeners }) => (
@@ -1380,6 +1396,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
               {...listeners}
               data-tag-id={group.id}
               data-group-head={group.id}
+              data-drag-node={`${group.id}:head`}
+              data-drag-ghost={isDragGhost(group.id) ? '' : undefined}
               title={`${group.disabled ? '组已禁用' : '分组'} · ${group.text}`}
               onClick={(event) => {
             if (isDragClick()) {
@@ -1404,7 +1422,7 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([group.id])
           }}
           className={cn(
-            'relative flex min-h-6 shrink-0 cursor-grab items-center gap-0.5 rounded-md border border-dashed bg-background/50 px-1.5 transition-colors select-none outline-none active:cursor-grabbing',
+            'prompt-tag-chip relative flex min-h-6 shrink-0 cursor-grab items-center gap-0.5 rounded-md border border-dashed bg-background/50 px-1.5 transition-colors select-none outline-none active:cursor-grabbing',
             selected
               ? 'border-primary ring-1 ring-primary'
               : group.disabled
@@ -1412,12 +1430,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
                 : group.collapsed
                   ? 'border-border/80'
                   : 'border-primary/35',
-            draggingIds.includes(group.id) && 'opacity-50',
           )}
         >
-          {dropping ? (
-            <span className="pointer-events-none absolute inset-y-0 -left-1 z-10 w-0.5 rounded-full bg-primary" />
-          ) : null}
           <button
             type="button"
             aria-label={group.collapsed ? '展开组' : '折叠组'}
@@ -1477,8 +1491,6 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
 
     const renderGroupTail = (group: GroupPromptTag) => {
       const selected = selectedIds.includes(group.id)
-      const dropping =
-        dropTarget?.type === 'group' && dropTarget.id === group.id && dropTarget.after
       return (
         <DraggableItem key={`${group.id}:tail`} id={`${group.id}:tail`} dragId={group.id}>
           {({ setNodeRef, attributes, listeners }) => (
@@ -1487,6 +1499,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
               {...attributes}
               {...listeners}
               data-group-tail={group.id}
+              data-drag-node={`${group.id}:tail`}
+              data-drag-ghost={isDragGhost(group.id) ? '' : undefined}
               aria-label={`组结束 · ${group.text}`}
               title={`组结束 · ${group.text}`}
               onClick={(event) => {
@@ -1505,19 +1519,15 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             setSelectedIds([group.id])
           }}
           className={cn(
-            'relative flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded transition-colors select-none outline-none active:cursor-grabbing',
+            'prompt-tag-chip relative flex h-6 w-4 shrink-0 cursor-grab items-center justify-center rounded transition-colors select-none outline-none active:cursor-grabbing',
             selected
               ? 'text-primary'
               : group.collapsed || group.disabled
                 ? 'text-muted-foreground'
                 : 'text-primary/60',
             group.disabled && 'opacity-60',
-            draggingIds.includes(group.id) && 'opacity-50',
           )}
         >
-          {dropping ? (
-            <span className="pointer-events-none absolute inset-y-0 -right-1 z-10 w-0.5 rounded-full bg-primary" />
-          ) : null}
               <span className="h-3 w-0.5 rounded-full bg-current opacity-60" />
             </div>
           )}
@@ -1906,26 +1916,50 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
       )
     }
 
-    const draggedTag = draggingIds[0] ? findTag(editor, draggingIds[0]) : null
-    const overlayLabel =
-      draggingIds.length > 1
-        ? `移动 ${draggingIds.length} 个标签`
-        : draggedTag && !isEolPromptTag(draggedTag)
-          ? draggedTag.text
-          : '标签'
-
+    const renderedEditor = previewEditor ?? editor
 
     return (
       <DndContext
         sensors={sensors}
         onDragStart={handleDndStart}
         onDragMove={handleDndMove}
-        onDragEnd={handleDndEnd}
-        onDragCancel={finishDrag}
+        onDragEnd={() => completeDrag(false)}
+        onDragCancel={() => completeDrag(true)}
       >
       <div
         ref={rootRef}
         data-prompt-editor
+        onPointerDownCapture={(event) => {
+          if (savingDrop) {
+            event.stopPropagation()
+            return
+          }
+          if (event.button !== 0 || (event.target as HTMLElement).closest('input, button')) return
+          const node = (event.target as HTMLElement).closest<HTMLElement>('[data-drag-node]')
+          if (!node) return
+          clearPressed()
+          pressedRef.current = node
+          pressStartRef.current = performance.now()
+          lastDragEndRef.current = -Infinity
+          pointerRef.current = { x: event.clientX, y: event.clientY }
+          const rect = node.getBoundingClientRect()
+          pressOffsetRef.current = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+          pressTimerRef.current = window.setTimeout(() => {
+            node.setAttribute('data-drag-pressed', '')
+          }, 180)
+        }}
+        onClickCapture={(event) => {
+          if (isDragClick()) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+        onDoubleClickCapture={(event) => {
+          if (isDragClick()) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
         role="presentation"
         tabIndex={0}
         onKeyDown={handleKeyDown}
@@ -1951,29 +1985,26 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
           }
           setSelectedIds([])
         }}
-        className="flex min-h-full flex-wrap content-start items-start gap-x-1 gap-y-0.5 rounded-sm p-1 outline-none"
+        className="relative flex min-h-full flex-wrap content-start items-start gap-x-1 gap-y-0.5 rounded-sm p-1 outline-none"
       >
         {editor.length === 0 ? (
           <span className="px-1 py-0.5 text-[11px] text-muted-foreground">
             点击下方搜索框或右侧提示词卡片添加标签
           </span>
         ) : null}
-        {editor.flatMap<ReactNode>((tag) => {
+        {renderedEditor.flatMap<ReactNode>((tag) => {
           if (!isGroupPromptTag(tag)) {
             return [renderChip(tag, null)]
           }
           const items: ReactNode[] = [renderGroupHead(tag)]
           if (!tag.collapsed) {
             if (tag.subTags.length === 0) {
-              const emptyDropping =
-                dropTarget?.type === 'group-body' && dropTarget.id === tag.id
               items.push(
                 <span
                   key={`${tag.id}:empty`}
                   data-group-empty={tag.id}
                   className={cn(
                     'flex h-6 items-center rounded-md border border-dashed border-primary/25 px-1.5 text-[10px] text-primary/60',
-                    emptyDropping && 'ring-2 ring-primary',
                   )}
                 >
                   拖入标签
@@ -1986,11 +2017,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
           }
           return items
         })}
-        {canvasDropping ? (
-          <span aria-hidden className="my-0.5 h-6 w-0.5 shrink-0 rounded-full bg-primary" />
-        ) : null}
 
-        {active && draggingIds.length === 0 && selectedIds.length > 0 && inspectorPos
+        {active && draggingIds.length === 0 && !settlingDrag && selectedIds.length > 0 && inspectorPos
           ? createPortal(
               <div
                 ref={inspectorRef}
@@ -2015,16 +2043,8 @@ export const DraggableTags = forwardRef<DraggableTagsHandle, DraggableTagsProps>
             )
           : null}
       </div>
-      <DragOverlay
-        dropAnimation={null}
-        style={{ pointerEvents: 'none', width: 'auto', height: 'auto' }}
-      >
-        {draggingIds.length > 0 ? (
-          <div className="pointer-events-none translate-x-3 -translate-y-8 whitespace-nowrap rounded-md border border-primary bg-popover px-2 py-1 text-[11px] font-semibold text-popover-foreground shadow-lg">
-            {overlayLabel}
-          </div>
-        ) : null}
-      </DragOverlay>
+      {dragVisual ? <FloatingChip visual={dragVisual} pointerRef={pointerRef} floatingRef={floatingRef}
+        rootRef={rootRef} settling={settlingDrag} count={settlingDrag?.ids.length ?? draggingIds.length} onFinish={finishSettling} /> : null}
       </DndContext>
     )
   },

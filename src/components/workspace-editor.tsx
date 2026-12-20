@@ -241,11 +241,11 @@ export const WorkspaceEditor = forwardRef<
   )
 
   const updateEditor = useCallback(
-    (next: PromptTag[]) => {
+    async (next: PromptTag[]) => {
       if (!workspace) {
         return
       }
-      void useDataStore.getState().workspace.update({
+      await useDataStore.getState().workspace.update({
         id: workspace.id,
         ...directionPatch(isPositive ? 'positive' : 'negative', next),
       })
