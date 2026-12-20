@@ -1,5 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Copy, Minus, Square, Sparkles, X } from 'lucide-react'
+import { Copy, Minus, Square, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -71,17 +71,14 @@ export function TitleBar() {
   }
 
   return (
-    <div className="material-panel flex h-9 shrink-0 items-stretch justify-between border-b border-border select-none">
+    <header className="flex h-9 shrink-0 items-stretch justify-between select-none">
       <div
         data-tauri-drag-region="deep"
-        className="flex min-w-0 flex-1 items-center gap-2 pl-2.5"
+        className="flex min-w-0 flex-1 items-center px-2"
       >
-        <div className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-primary-foreground">
-          <Sparkles className="size-3" />
-        </div>
         <span className="truncate text-xs font-medium tracking-tight">Prompt Box</span>
       </div>
-      <div className="flex items-stretch">
+      <div className="flex shrink-0 items-stretch">
         <WindowButton label="最小化" icon={Minus} onClick={() => void appWindow.minimize()} />
         <WindowButton
           label={maximized ? '还原' : '最大化'}
@@ -90,6 +87,6 @@ export function TitleBar() {
         />
         <WindowButton label="关闭" icon={X} danger onClick={() => void appWindow.close()} />
       </div>
-    </div>
+    </header>
   )
 }

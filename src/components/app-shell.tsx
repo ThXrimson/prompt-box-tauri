@@ -1,4 +1,4 @@
-import { Boxes, Fingerprint, Images, Languages, LayoutGrid, Moon, ScanText, Settings, Sun } from 'lucide-react'
+import { Boxes, Fingerprint, Images, Languages, LayoutGrid, Moon, ScanText, Settings, Sparkles, Sun } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -93,10 +93,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [metadataOpen, setMetadataOpen] = useState(false)
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-background">
-      <TitleBar />
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="material-panel flex w-12 shrink-0 flex-col items-center gap-1 border-r border-border py-2">
+    <div className="material-panel flex h-full w-full overflow-hidden">
+      <aside className="flex w-12 shrink-0 flex-col">
+        <div
+          data-tauri-drag-region="deep"
+          className="flex h-9 shrink-0 items-center justify-center select-none"
+        >
+          <div className="flex size-5 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <Sparkles className="size-3" />
+          </div>
+        </div>
+        <nav aria-label="主导航" className="flex min-h-0 flex-1 flex-col items-center gap-1 py-2">
           {NAV_ITEMS.map((item) => (
             <RailButton
               key={item.path}
@@ -124,8 +131,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={toggleTheme}
             />
           </div>
-        </aside>
-        <main className="min-w-0 flex-1 overflow-hidden p-2">{children}</main>
+        </nav>
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <TitleBar />
+        <main className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-lg border-t border-l border-border bg-background p-2">
+          {children}
+        </main>
       </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       <HashTool open={hashOpen} onOpenChange={setHashOpen} />
