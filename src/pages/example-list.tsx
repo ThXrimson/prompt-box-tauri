@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/zh-cn'
-import { ChevronDown, ChevronUp, ImageOff, Images, Info, Maximize2, Plus, Trash2 } from 'lucide-react'
+import { ImageOff, Images, Plus, Search, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -9,8 +9,9 @@ import { EmptyState } from '@/components/empty-state'
 import { ExampleView } from '@/components/example-view'
 import { Navigator } from '@/components/navigator'
 import { Pagination } from '@/components/pagination'
+import { Segmented } from '@/components/segmented'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Input } from '@/components/ui/input'
 import { getThumbnailUrl } from '@/lib/image-url'
 import { cn } from '@/lib/utils'
 import { useDataStore } from '@/store/data'
@@ -19,108 +20,51 @@ import { confirm } from '@/store/dialog'
 dayjs.extend(relativeTime)
 dayjs.locale('zh-cn')
 
-const GRID_GAP = 8
-const MIN_CARD_WIDTH = 180
-const CARD_INFO_HEIGHT = 32
+const PAGE_SIZE = 12
+const IMAGE_FILTERS = [
+  { label: '全部', value: 'all' },
+  { label: '有图片', value: 'with-images' },
+  { label: '无图片', value: 'without-images' },
+] as const
+
+type ImageFilter = (typeof IMAGE_FILTERS)[number]['value']
 
 export function ExampleList() {
   const examples = useDataStore((state) => state.examples)
   const images = useDataStore((state) => state.images)
-
   const [page, setPage] = useState(1)
   const [currentId, setCurrentId] = useState<string | null>(null)
-  const [lastId, setLastId] = useState<string | null>(null)
-  const [grid, setGrid] = useState({ columns: 5, perPage: 15 })
+  const [query, setQuery] = useState('')
+  const [imageFilter, setImageFilter] = useState<ImageFilter>('all')
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  const cardRefs = useRef(new Map<string, HTMLDivElement>())
 
-  // The card grid is sized from the available area, but the inspector panel must
-  // not re-page the list under the pointer: while it is open the grid keeps the
-  // height it had before it opened, so the current page never shifts.
-  const panelOpenRef = useRef(false)
-  const baseHeightRef = useRef(0)
-  const pageRef = useRef(page)
-  const perPageRef = useRef(grid.perPage)
-  panelOpenRef.current = currentId !== null
-  pageRef.current = page
-  perPageRef.current = grid.perPage
-
-  useEffect(() => {
-    const element = scrollRef.current
-    if (!element) {
-      return
-    }
-    const measure = () => {
-      const width = element.clientWidth
-      if (width < 120) {
-        return
-      }
-      const height = panelOpenRef.current ? baseHeightRef.current : element.clientHeight
-      if (height < 120) {
-        return
-      }
-      if (!panelOpenRef.current) {
-        baseHeightRef.current = height
-      }
-      const columns = Math.max(2, Math.floor((width + GRID_GAP) / (MIN_CARD_WIDTH + GRID_GAP)))
-      const cardWidth = (width - GRID_GAP * (columns - 1)) / columns
-      const cardHeight = (cardWidth * 3) / 4 + CARD_INFO_HEIGHT
-      const rows = Math.max(1, Math.floor((height + GRID_GAP) / (cardHeight + GRID_GAP)))
-      const perPage = columns * rows
-      setGrid((current) =>
-        current.columns === columns && current.perPage === perPage
-          ? current
-          : { columns, perPage },
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase()
+    return examples.filter((example) => {
+      if (imageFilter === 'with-images' && example.imageIds.length === 0) return false
+      if (imageFilter === 'without-images' && example.imageIds.length > 0) return false
+      return !needle || [example.positive, example.negative, example.extra].some((text) =>
+        text.toLocaleLowerCase().includes(needle),
       )
-      if (perPage !== perPageRef.current) {
-        // Keep the item at the top of the page visible instead of jumping.
-        const anchor = (pageRef.current - 1) * perPageRef.current
-        setPage(Math.floor(anchor / perPage) + 1)
-      }
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
-  // Bring the card that was just clicked back into view when the panel opens.
-  useEffect(() => {
-    if (!currentId) {
-      return
-    }
-    const element = cardRefs.current.get(currentId)
-    element?.scrollIntoView({ block: 'nearest' })
-  }, [currentId])
-
-  const sorted = useMemo(
-    () => examples.toSorted((a, b) => b.updateTime - a.updateTime),
-    [examples],
-  )
-  const pageSize = grid.perPage
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const current = sorted.slice((page - 1) * pageSize, page * pageSize)
-
+    }).toSorted((a, b) => b.updateTime - a.updateTime)
+  }, [examples, query, imageFilter])
   const imageMap = useMemo(() => new Map(images.map((image) => [image.id, image])), [images])
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const visiblePage = Math.min(page, pageCount)
+  const current = filtered.slice((visiblePage - 1) * PAGE_SIZE, visiblePage * PAGE_SIZE)
+  const selected = examples.find((example) => example.id === currentId)
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [page])
-
-  useEffect(() => {
-    if (page > pageCount) {
-      setPage(pageCount)
-    }
-  }, [page, pageCount])
-
-  const info = `第 ${sorted.length === 0 ? 0 : (page - 1) * pageSize + 1}-${Math.min(
-    page * pageSize,
-    sorted.length,
-  )} 项，共 ${sorted.length} 项`
+  }, [visiblePage, query, imageFilter])
 
   const createExample = async () => {
     try {
-      await useDataStore.getState().example.create({})
+      const created = await useDataStore.getState().example.create({})
+      setQuery('')
+      setImageFilter('all')
+      setPage(1)
+      setCurrentId(created.id)
       toast.success('添加示例成功')
     } catch {
       toast.error('添加示例失败')
@@ -128,15 +72,10 @@ export function ExampleList() {
   }
 
   const deleteEmptyExamples = async () => {
-    const empty = useDataStore
-      .getState()
-      .examples.filter(
-        (example) =>
-          example.positive.length === 0 &&
-          example.negative.length === 0 &&
-          example.extra === '' &&
-          example.imageIds.length === 0,
-      )
+    const empty = useDataStore.getState().examples.filter((example) =>
+      example.positive.length === 0 && example.negative.length === 0 &&
+      example.extra === '' && example.imageIds.length === 0,
+    )
     if (empty.length === 0) {
       toast.info('没有空示例可删除')
       return
@@ -146,9 +85,7 @@ export function ExampleList() {
       confirmText: '删除',
       danger: true,
     })
-    if (!ok) {
-      return
-    }
+    if (!ok) return
     try {
       await useDataStore.getState().example.deleteMany(empty.map((example) => example.id))
       toast.success(`已删除 ${empty.length} 个空示例`)
@@ -157,135 +94,95 @@ export function ExampleList() {
     }
   }
 
-  const togglePanel = () => {
-    if (currentId === null) {
-      setCurrentId(lastId)
-      setLastId(null)
-    } else {
-      setLastId(currentId)
-      setCurrentId(null)
-    }
-  }
-
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <Navigator>
         <span className="text-sm font-semibold tracking-tight">示例库</span>
-        <Button size="sm" onClick={() => void createExample()}>
-          <Plus />
-          添加示例
-        </Button>
-        <Button size="sm" variant="destructive" onClick={() => void deleteEmptyExamples()}>
-          <Trash2 />
-          删除空示例
-        </Button>
-        <span className="ml-auto text-[11px] text-muted-foreground">{info}</span>
+        <span className="text-[11px] text-muted-foreground">{examples.length} 个示例</span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button size="sm" variant="ghost" onClick={() => void deleteEmptyExamples()}>
+            <Trash2 /> 清理空示例
+          </Button>
+          <Button size="sm" onClick={() => void createExample()}>
+            <Plus /> 添加示例
+          </Button>
+        </div>
       </Navigator>
 
-      <div className="material-panel flex min-h-0 flex-1 flex-col rounded-lg border border-border p-2">
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          {sorted.length === 0 ? (
-            <EmptyState
-              icon={ImageOff}
-              title="暂无示例"
-              description="点击上方按钮添加第一个示例"
-            />
-          ) : (
-            <div
-              className="grid"
-              style={{
-                gap: GRID_GAP,
-                gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`,
-              }}
-            >
-              {current.map((example) => {
-                const image = example.imageIds[0] ? imageMap.get(example.imageIds[0]) : undefined
-                return (
-                  <div
-                    key={example.id}
-                    ref={(element) => {
-                      if (element) {
-                        cardRefs.current.set(example.id, element)
-                      } else {
-                        cardRefs.current.delete(example.id)
-                      }
-                    }}
-                    onClick={() => setCurrentId(example.id)}
-                    onContextMenu={(event) => {
-                      event.preventDefault()
-                      setCurrentId(example.id)
-                    }}
-                    className={cn(
-                      'group cursor-pointer overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-ring/60',
-                      currentId === example.id && 'border-primary',
-                    )}
-                  >
-                    <div className="relative aspect-4/3 overflow-hidden bg-secondary">
-                      {image ? (
-                        <img
-                          src={getThumbnailUrl(image.fileName, 480)}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex size-full items-center justify-center text-muted-foreground">
-                          <ImageOff className="size-9 opacity-35" />
-                        </div>
-                      )}
-                      <div className="absolute inset-0 flex items-center justify-center bg-image-overlay/25 opacity-0 transition-opacity group-hover:opacity-100">
-                        <Maximize2 className="size-5 text-image-overlay-foreground" />
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between gap-1 px-2 py-1.5">
-                      <span className="truncate text-[11px] text-muted-foreground">
-                        {dayjs(example.updateTime).fromNow()}
-                      </span>
-                      {example.imageIds.length > 0 ? (
-                        <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground">
-                          <Images className="size-3" />
-                          {example.imageIds.length}
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <Pagination page={page} pageCount={pageCount} onChange={setPage} withJump />
-          <div className="ml-auto flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" size="icon-xs" aria-label="提示">
-                    <Info />
-                  </Button>
-                }
+      <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row">
+        <section aria-label="示例浏览" className="material-panel flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border border-border">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border p-2">
+            <div data-search-input className="relative min-w-40 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                aria-label="搜索示例文本"
+                placeholder="搜索正面、负面或额外文本…"
+                className="h-8 pr-8 pl-7 text-xs"
+                onChange={(event) => { setQuery(event.target.value); setPage(1) }}
               />
-              <TooltipContent>左键封面打开预览；右键封面打开画廊</TooltipContent>
-            </Tooltip>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="切换详情面板"
-              disabled={currentId === null && lastId === null}
-              onClick={togglePanel}
-            >
-              {currentId === null ? <ChevronUp /> : <ChevronDown />}
-            </Button>
+              {query ? <Button size="icon-xs" variant="ghost" aria-label="清除搜索"
+                className="absolute top-1/2 right-1 -translate-y-1/2"
+                onClick={() => { setQuery(''); setPage(1) }}><X /></Button> : null}
+            </div>
+            <Segmented options={[...IMAGE_FILTERS]} value={imageFilter} ariaLabel="图片筛选"
+              onChange={(value) => { setImageFilter(value); setPage(1) }} />
           </div>
-        </div>
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
+            {filtered.length === 0 ? (
+              <EmptyState icon={ImageOff} title={examples.length === 0 ? '暂无示例' : '没有匹配的示例'}
+                description={examples.length === 0 ? '添加示例，保存图片与生成提示词' : '试试其他关键词或图片筛选'}
+                action={examples.length === 0 ? <Button size="sm" onClick={() => void createExample()}><Plus /> 添加示例</Button>
+                  : <Button size="sm" variant="outline" onClick={() => { setQuery(''); setImageFilter('all'); setPage(1) }}>重置筛选</Button>} />
+            ) : (
+              <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 160px), 1fr))' }}>
+                {current.map((example) => {
+                  const image = example.imageIds[0] ? imageMap.get(example.imageIds[0]) : undefined
+                  const summary = example.positive.trim() || example.negative.trim() || example.extra.trim()
+                  const active = selected?.id === example.id
+                  return (
+                    <button key={example.id} type="button" data-example-card={example.id}
+                      aria-pressed={active} aria-label={`查看示例：${summary.slice(0, 80) || '空示例'}`}
+                      onClick={() => setCurrentId(example.id)}
+                      className={cn(
+                        'group min-w-0 overflow-hidden rounded-lg border bg-card text-left transition-colors outline-none hover:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring',
+                        active ? 'border-primary bg-accent' : 'border-border',
+                      )}>
+                      <div className="relative aspect-4/3 overflow-hidden bg-secondary">
+                        {image ? <img src={getThumbnailUrl(image.fileName, 480)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+                          : <div className="flex size-full flex-col items-center justify-center gap-1 text-muted-foreground"><ImageOff className="size-7 opacity-35" /><span className="text-[11px]">无图片</span></div>}
+                        {example.imageIds.length > 0 ? <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded bg-image-overlay/60 px-1.5 py-0.5 text-[11px] text-image-overlay-foreground"><Images className="size-3" />{example.imageIds.length}</span> : null}
+                      </div>
+                      <div className="space-y-1.5 p-2">
+                        <p className={cn('line-clamp-2 min-h-8 text-xs leading-4', !summary && 'text-muted-foreground')} title={summary || '空示例'}>{summary || '空示例 · 添加图片或提示词'}</p>
+                        <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
+                          <time dateTime={dayjs(example.updateTime).toISOString()} title={dayjs(example.updateTime).format('YYYY-MM-DD HH:mm')}>{dayjs(example.updateTime).fromNow()}</time>
+                          <span className={active ? 'text-primary' : ''}>{active ? '正在查看' : '查看详情'}</span>
+                        </div>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-2 py-1.5">
+            <span className="text-[11px] text-muted-foreground">{filtered.length === 0 ? '0 项' : `${(visiblePage - 1) * PAGE_SIZE + 1}–${Math.min(visiblePage * PAGE_SIZE, filtered.length)} / ${filtered.length} 项`} · 最近更新优先</span>
+            <Pagination page={visiblePage} pageCount={pageCount} onChange={setPage} />
+          </footer>
+        </section>
 
-        {currentId ? (
-          <div className="mt-2 max-h-[45%] shrink-0 overflow-y-auto rounded-lg border border-border p-2">
-            <ExampleView exampleId={currentId} />
+        <aside aria-label="示例详情" className={cn(
+          'material-panel min-h-0 shrink-0 flex-col overflow-hidden rounded-lg border border-border lg:flex lg:w-88',
+          selected ? 'flex h-[46%] lg:h-auto' : 'hidden',
+        )}>
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
+            <h2 className="text-xs font-semibold">示例详情</h2>
+            {selected ? <Button size="icon-xs" variant="ghost" aria-label="关闭示例详情" onClick={() => setCurrentId(null)}><X /></Button> : null}
           </div>
-        ) : null}
+          {selected ? <div className="min-h-0 flex-1 overflow-y-auto p-3"><ExampleView key={selected.id} exampleId={selected.id} layout="column" /></div>
+            : <EmptyState icon={Images} title="选择一个示例" description="在左侧浏览图片和内容，点击卡片在这里编辑" className="flex-1" />}
+        </aside>
       </div>
     </div>
   )
