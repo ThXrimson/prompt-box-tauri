@@ -2,6 +2,8 @@ import { Loader2, RotateCw, TriangleAlert } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { HashRouter, useLocation, useNavigate } from 'react-router-dom'
 
+import { AppContextMenuProvider } from '@/components/app-context-menu'
+import { TextContextMenuHost } from '@/components/text-context-menu'
 import { AppShell } from '@/components/app-shell'
 import { DialogHost } from '@/components/dialog-host'
 import { ShortcutHelp } from '@/components/shortcut-help'
@@ -134,7 +136,10 @@ export default function App() {
   return (
     <HashRouter>
       <TooltipProvider delay={300}>
-        <AppRoot />
+        <AppContextMenuProvider>
+          <TextContextMenuHost />
+          <AppRoot />
+        </AppContextMenuProvider>
       </TooltipProvider>
     </HashRouter>
   )

@@ -55,6 +55,7 @@ export function Workspace({ workspaceId }: { workspaceId: string }) {
       return
     }
     const handler = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('[data-app-context-menu]')) return
       if (!event.ctrlKey) {
         return
       }

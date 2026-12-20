@@ -166,9 +166,12 @@ export function ExampleList() {
               </div>
             )}
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border px-2 py-1.5">
-            <span className="text-[11px] text-muted-foreground">{filtered.length === 0 ? '0 项' : `${(visiblePage - 1) * PAGE_SIZE + 1}–${Math.min(visiblePage * PAGE_SIZE, filtered.length)} / ${filtered.length} 项`} · 最近更新优先</span>
-            <Pagination page={visiblePage} pageCount={pageCount} onChange={setPage} />
+          <footer className="flex shrink-0 flex-col gap-2 border-t border-border p-2">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+              <span aria-live="polite">{filtered.length === 0 ? '没有结果' : `显示 ${(visiblePage - 1) * PAGE_SIZE + 1}–${Math.min(visiblePage * PAGE_SIZE, filtered.length)} 项，共 ${filtered.length} 项`}</span>
+              <span>{filtered.length > 0 ? `第 ${visiblePage} / ${pageCount} 页 · 每页 ${PAGE_SIZE} 项` : `每页 ${PAGE_SIZE} 项`}</span>
+            </div>
+            <Pagination page={visiblePage} pageCount={pageCount} onChange={setPage} size="default" withJump={pageCount > 7} />
           </footer>
         </section>
 

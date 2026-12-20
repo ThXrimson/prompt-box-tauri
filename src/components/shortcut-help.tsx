@@ -19,6 +19,7 @@ export const SHORTCUTS: ShortcutDef[] = [
   { id: 'nav-models', keys: 'Ctrl+4', description: '模型', category: '导航' },
   { id: 'global-search', keys: 'Ctrl+F', description: '搜索', category: '全局' },
   { id: 'shortcut-help', keys: 'Ctrl+/', description: '快捷键帮助', category: '全局' },
+  { id: 'context-menu', keys: 'Shift+F10 / 菜单键', description: '打开上下文菜单', category: '全局', when: '文本输入框、提示词卡片或画廊图片' },
   {
     id: 'editor-undo',
     keys: 'Ctrl+Z',

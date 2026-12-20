@@ -840,6 +840,10 @@ export const WorkspaceEditor = forwardRef<
                 onApply={applySource}
                 onCopySource={copySourceText}
                 onCopyStandard={copySourceStandard}
+                onUndo={undoSource}
+                onRedo={redoSource}
+                canUndo={sourceHistory.canUndo}
+                canRedo={sourceHistory.canRedo}
               />
             </div>
           ) : null}

@@ -1,5 +1,6 @@
 import { CircleMinus, CirclePlus, Copy, ImageIcon } from 'lucide-react'
 
+import { useContextMenu } from '@/components/app-context-menu'
 import { copyText } from '@/lib/clipboard'
 import type { Prompt } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -23,14 +24,16 @@ export function PromptCard({
   onSelect: () => void
   onPreview: () => void
 }) {
+  const menu = useContextMenu([
+    { label: '添加到编辑区', run: onAddToWorkspace },
+    { label: '复制提示词', run: () => { void copyText(prompt.text) } },
+    { label: '预览图片', disabled: !imageFileName, run: onPreview },
+    ...(prompt.tagIds.length > 0 ? [{ label: '从当前标签移除', separator: true, run: onRemove }] : []),
+  ], '提示词操作')
   return (
     <div
-      onContextMenu={(event) => {
-        if (imageFileName) {
-          event.preventDefault()
-          onPreview()
-        }
-      }}
+      tabIndex={0}
+      {...menu}
       className={cn(
         'relative flex w-full min-w-0 gap-1 rounded-md p-1.5 transition-colors',
         glowing

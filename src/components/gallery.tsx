@@ -13,6 +13,7 @@ import { ImageOff, Plus, Save, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
+import { useContextMenu } from '@/components/app-context-menu'
 import { EmptyState } from '@/components/empty-state'
 import { ImageSourceDialog } from '@/components/image-source-dialog'
 import { Lightbox } from '@/components/lightbox'
@@ -41,6 +42,11 @@ function SortableImage({
     transform: CSS.Transform.toString(transform),
     transition,
   }
+  const menu = useContextMenu([
+    { label: '预览图片', run: onPreview },
+    { label: '保存图片', run: onSave },
+    { label: '删除图片', separator: true, danger: true, run: onDelete },
+  ], '图片操作')
 
   return (
     <div
@@ -48,6 +54,11 @@ function SortableImage({
       style={style}
       {...attributes}
       {...listeners}
+      onContextMenu={menu.onContextMenu}
+      onKeyDown={(event) => {
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) menu.onKeyDown(event)
+        else listeners?.onKeyDown?.(event)
+      }}
       className={cn(
         'group relative aspect-square overflow-hidden rounded-md border border-border bg-secondary',
         isDragging && 'z-10 opacity-80 shadow-lg',

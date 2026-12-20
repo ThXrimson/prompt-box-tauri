@@ -1,7 +1,8 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 
+import { useTextEditingHistory } from '@/components/text-context-menu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { findSourceMatches, replaceSourceMatches } from '@/lib/prompt-source'
@@ -124,6 +125,10 @@ export interface PromptSourceEditorProps {
   onApply: () => void
   onCopySource: () => void
   onCopyStandard: () => void
+  onUndo: () => void
+  onRedo: () => void
+  canUndo: boolean
+  canRedo: boolean
 }
 
 export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSourceEditorProps>(
@@ -140,6 +145,10 @@ export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSou
       onApply,
       onCopySource,
       onCopyStandard,
+      onUndo,
+      onRedo,
+      canUndo,
+      canRedo,
     },
     ref,
   ) {
@@ -148,9 +157,14 @@ export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSou
     const searchInputRef = useRef<HTMLInputElement | null>(null)
     const [composing, setComposing] = useState(false)
     const [searchOpen, setSearchOpen] = useState(false)
+    const replaceFieldsId = useId()
+    const [replaceOpen, setReplaceOpen] = useState(false)
     const [query, setQuery] = useState('')
     const [replacement, setReplacement] = useState('')
     const [activeIndex, setActiveIndex] = useState(0)
+    useTextEditingHistory(textareaRef, {
+      replace: onReplaceText, undo: onUndo, redo: onRedo, canUndo, canRedo,
+    })
 
     const matches = useMemo(
       () => (searchOpen ? findSourceMatches(value, query) : []),
@@ -184,13 +198,9 @@ export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSou
       return result
     }, [searchOpen, matches, query.length, activeMatch, value])
 
-    const lines = useMemo(() => {
-      const parts = value.split('\n')
-      if (!rangesByLine) {
-        return parts.map((line) => highlightLine(line, EMPTY_RANGES))
-      }
-      return parts.map((line, index) => highlightLine(line, rangesByLine[index] ?? EMPTY_RANGES))
-    }, [value, rangesByLine])
+    const lines = useMemo(() => value.split('\n').map((line, index) =>
+      highlightLine(line, rangesByLine?.[index] ?? EMPTY_RANGES),
+    ), [value, rangesByLine])
 
     const syncScroll = () => {
       const textarea = textareaRef.current
@@ -398,103 +408,88 @@ export const PromptSourceEditor = forwardRef<PromptSourceEditorHandle, PromptSou
           </div>
 
           {searchOpen ? (
-            <div className="material-popover absolute top-2 right-2 z-10 flex w-72 flex-col gap-1 rounded-md border border-border p-1.5 font-sans">
-              <div className="flex items-center gap-1">
-                <Input
-                  ref={searchInputRef}
-                  value={query}
-                  spellCheck={false}
-                  placeholder="在源码中搜索…"
-                  aria-label="在源码中搜索"
-                  className="h-6 min-w-0 flex-1 px-1.5 text-xs"
-                  onChange={(event) => changeQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      stepMatch(event.shiftKey ? -1 : 1)
-                    } else if (event.key === 'Escape') {
-                      event.preventDefault()
-                      closeSearch()
-                    }
-                  }}
-                />
-                <span className="w-10 shrink-0 text-center font-mono text-[10px] text-muted-foreground">
-                  {query.length === 0
-                    ? ''
-                    : matches.length === 0
-                      ? '无匹配'
-                      : `${activeMatch + 1}/${matches.length}`}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="上一个匹配"
-                  title="上一个匹配 (Shift+Enter)"
-                  disabled={matches.length === 0}
-                  onClick={() => stepMatch(-1)}
-                >
-                  <ChevronUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="下一个匹配"
-                  title="下一个匹配 (Enter)"
-                  disabled={matches.length === 0}
-                  onClick={() => stepMatch(1)}
-                >
-                  <ChevronDown />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="关闭搜索"
-                  title="关闭搜索 (Esc)"
-                  onClick={closeSearch}
-                >
-                  <X />
-                </Button>
+            <section
+              aria-label="源码查找与替换"
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  closeSearch()
+                }
+              }}
+              className="material-popover absolute top-2 right-2 z-10 w-88 max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] overflow-auto rounded-lg border border-border font-sans"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+                <h3 className="text-xs font-semibold">查找源码</h3>
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" size="xs" aria-expanded={replaceOpen} aria-controls={replaceFieldsId}
+                    onClick={() => setReplaceOpen((open) => !open)}>
+                    {replaceOpen ? '收起替换' : '替换'}
+                  </Button>
+                  <Button variant="ghost" size="icon-xs" aria-label="关闭搜索" title="关闭搜索 (Esc)" onClick={closeSearch}>
+                    <X />
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-1">
-                <Input
-                  value={replacement}
-                  spellCheck={false}
-                  placeholder="替换为…"
-                  aria-label="替换内容"
-                  className="h-6 min-w-0 flex-1 px-1.5 text-xs"
-                  onChange={(event) => setReplacement(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      replaceCurrent()
-                    } else if (event.key === 'Escape') {
-                      event.preventDefault()
-                      closeSearch()
-                    }
-                  }}
-                />
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="px-1.5"
-                  title="替换当前匹配 (Enter)"
-                  disabled={matches.length === 0}
-                  onClick={replaceCurrent}
-                >
-                  替换
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="px-1.5"
-                  title="替换全部匹配"
-                  disabled={matches.length === 0}
-                  onClick={replaceAll}
-                >
-                  全部替换
-                </Button>
+              <div className="space-y-2 p-3">
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    ref={searchInputRef}
+                    value={query}
+                    spellCheck={false}
+                    placeholder="在源码中搜索…"
+                    aria-label="在源码中搜索"
+                    className="h-8 min-w-0 flex-1 px-2 text-xs"
+                    onChange={(event) => changeQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                        event.preventDefault()
+                        stepMatch(event.shiftKey ? -1 : 1)
+                      }
+                    }}
+                  />
+                  <Button variant="ghost" size="icon-xs" className="size-8 shrink-0 border border-border"
+                    aria-label="上一个匹配" title="上一个匹配 (Shift+Enter)" disabled={matches.length === 0}
+                    onClick={() => stepMatch(-1)}><ChevronUp /></Button>
+                  <Button variant="ghost" size="icon-xs" className="size-8 shrink-0 border border-border"
+                    aria-label="下一个匹配" title="下一个匹配 (Enter)" disabled={matches.length === 0}
+                    onClick={() => stepMatch(1)}><ChevronDown /></Button>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted-foreground">
+                  <span aria-live="polite" className={cn('tabular-nums', query.length > 0 && matches.length === 0 && 'text-destructive')}>
+                    {query.length === 0 ? '输入关键词查找' : matches.length === 0 ? '没有匹配结果' : `第 ${activeMatch + 1} 项，共 ${matches.length} 项`}
+                  </span>
+                  <span title="Enter 下一项，Shift+Enter 上一项">Enter / Shift+Enter</span>
+                </div>
+                {replaceOpen ? (
+                  <div id={replaceFieldsId} className="space-y-2 border-t border-border pt-2">
+                    <label className="block space-y-1 text-[11px] text-muted-foreground">
+                      <span>替换为</span>
+                      <Input
+                        value={replacement}
+                        spellCheck={false}
+                        placeholder="替换为…"
+                        aria-label="替换内容"
+                        className="h-8 min-w-0 px-2 text-xs"
+                        onChange={(event) => setReplacement(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                            event.preventDefault()
+                            replaceCurrent()
+                          }
+                        }}
+                      />
+                    </label>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button variant="secondary" size="sm" title="替换当前匹配 (Enter)"
+                        disabled={matches.length === 0} onClick={replaceCurrent}>替换当前</Button>
+                      <Button variant="outline" size="sm" title="替换全部匹配"
+                        disabled={matches.length === 0} onClick={replaceAll}>全部替换</Button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
-            </div>
+            </section>
           ) : null}
         </div>
 

@@ -18,6 +18,7 @@ export function useGlobalShortcuts({ onToggleHelp }: { onToggleHelp: () => void 
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('[data-app-context-menu]')) return
       if (!event.ctrlKey && !event.metaKey) {
         return
       }
